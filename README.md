@@ -1,15 +1,15 @@
-# Fa-FA-fA-fa-FOLK N BA-ba-BASE Ma-SHINE
+# Fa-FA-fA-fa-FOLK N’ BA-ba-BASS Ma-SHINE
 
 A drum machine farted out in an obsessive manic stupor. Enjoy!
 
-It runs in the browser on your phone. It has 43 built-in drum sounds, drums made from your own recordings, a song track to build beats over, MP3 export and a manual you can play. It works with no signal once it has been opened.
+It runs in the browser on your phone. It starts with five empty slots. Tap one, pick a voice, and build from there. It has 49 built-in drum sounds (spoons, washboard and bones among them), pads you arrange yourself, effects for one voice or several at once, drums made from your own recordings, one sound played as notes, a count-in, a Record button for pad taps or your guitar or voice, a song track to build beats over, MP3 export and a manual you can play. It works with no signal once it has been opened.
 
 ## Keep it on your phone
 
 - **iPhone:** open the link in Safari, tap Share (it may be under •••), then Add to Home Screen. Open it from the new icon once while you have a signal.
 - **Android:** open the link in Chrome and tap Install.
 
-Beats are saved on your own device only. Nothing is uploaded. Use "Save as one file" to back a beat up or send it to someone.
+Beats are saved on your own device only. Nothing is uploaded. Use "Save as one file" to send a beat to someone, or "Back up everything" to keep a copy of all of them.
 
 ## For whoever runs the site
 

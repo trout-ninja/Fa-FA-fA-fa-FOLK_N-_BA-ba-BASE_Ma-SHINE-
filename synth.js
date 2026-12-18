@@ -251,6 +251,40 @@ const V = {
     ring(x, P, L.map(([f, a, t]) => [f * k, a, t * d])); mix(x, noise(P, .03, .0016, { bp: v === 2 ? 1800 : 6000, q: .7 }), .35);
     return x;
   },
+  spoons(P, v) {                                             // two spoons back to back: bright metal, stopped short by the hand, with a thigh under some of the hits
+    const x = buf(P, [.42, .46, .62, .62][v] * P.d + .12), k = P.k;
+    const clack = (t, g, j, leg) => {
+      j *= k * (.985 + .03 * P.r()); const d = P.d * (.85 + .3 * P.r());
+      ring(x, P, [[1790 * j, .34, .011 * d], [3080 * j, 1, .021 * d], [4630 * j, .78, .017 * d], [6240 * j, .5, .012 * d], [8710 * j, .28, .007 * d]], t, g * .62);
+      ring(x, P, [[3165 * j, .55, .016 * d], [4790 * j, .4, .012 * d]], t + .0011, g * .5);               // the second bowl lands just after the first
+      mix(x, noise(P, t + .03, .0011, { t, hp: 2600, at: .0002 }), g * .9);
+      mix(x, noise(P, t + .06, .006 * P.d, { t, bp: 1080 * k, q: 1.4 }), g * .8);                          // the air cupped between them
+      if (leg) { ring(x, P, [[168 * k, .42, .02 * P.d], [262 * k, .3, .015 * P.d]], t, g * leg); mix(x, noise(P, t + .08, .006, { t, lp: 900 }), g * leg * .8); }
+    };
+    if (v === 0) clack(0, 1, 1, .5);
+    if (v === 1) { clack(0, .62, .97, .7); clack(.072, 1, 1.03, 0); }
+    if (v === 2) [[0, .7, .97, .8], [.064, .5, 1.04, 0], [.128, .72, .97, .8], [.192, .52, 1.04, 0], [.256, 1, .98, .9]].forEach(a => clack(...a));
+    if (v === 3) { let t = 0; [.42, .5, .58, .68, 1].forEach((g, i) => { clack(t, g, .94 + i * .035, i === 4 ? .6 : 0); t += [.046, .041, .036, .044][i] || 0; }); }
+    return drive(x, 1.25);
+  },
+  wash(P, v) {                                               // a washboard: thimbles dragged over tin ribs, inside a wooden frame
+    const x = buf(P, [.42, .42, .3, .46][v] * P.d + .1), k = P.k;
+    const rib = (t, g, b) => { const j = k * (.96 + .08 * P.r()); ring(x, P, [[2280 * j * b, .5, .0042], [3710 * j * b, .8, .0036], [5460 * j * b, .6, .0027], [7600 * j * b, .35, .0018]], t, g); mix(x, noise(P, t + .012, .0016, { t, hp: 3400, at: .0002 }), g * .55); };
+    const drag = (t0, len, n, up, g) => { for (let i = 0; i < n; i++) { const u = i / (n - 1), e = Math.sin(Math.PI * Math.pow(u, .62) * .94 + .12); rib(t0 + len * (u + .12 * u * (1 - u)) + P.r() * .0012, g * (.28 + .72 * e) * (.8 + .4 * P.r()), up ? .9 + .24 * u : 1.12 - .24 * u); } ring(x, P, [[318 * k, .18, .03 * P.d], [742 * k, .2, .022 * P.d]], t0 + len * .35, g * .5); };
+    if (v === 0) drag(0, .115 * P.d, 21, false, .6);
+    if (v === 1) drag(0, .092 * P.d, 18, true, .6);
+    if (v === 2) { ring(x, P, [[312 * k, .24, .026 * P.d], [745 * k, .16, .018 * P.d], [1480 * k, .42, .015 * P.d], [2460 * k, .95, .017 * P.d], [4030 * k, .8, .012 * P.d], [6100 * k, .4, .007 * P.d]]); mix(x, noise(P, .03, .0016, { hp: 2400 }), .7); }
+    if (v === 3) { drag(0, .07 * P.d, 13, false, .62); drag(.118 * P.d, .055 * P.d, 11, true, .46); }
+    return drive(x, 1.5);
+  },
+  bones(P, v) {                                              // rhythm bones: two dry, hollow sticks held between the fingers
+    const x = buf(P, [.2, .34, .6, .24][v] * P.d + .08), k = P.k * (v === 3 ? .7 : 1);
+    const click = (t, g, j) => { j *= k * (.98 + .04 * P.r()); ring(x, P, [[905 * j, .42, .012 * P.d], [1395 * j, 1, .0125 * P.d], [2240 * j, .62, .0085 * P.d], [3560 * j, .3, .005 * P.d]], t, g); mix(x, noise(P, t + .015, .0014, { t, bp: 3100, q: .7 }), g * .75); };
+    if (v === 0 || v === 3) click(0, 1, 1);
+    if (v === 1) [[0, .7, .98], [.058, .55, 1.05], [.116, 1, 1]].forEach(a => click(...a));
+    if (v === 2) { let t = 0; for (let i = 0; i < 9; i++) { click(t, i === 8 ? 1 : .45 + .3 * (i % 2 ? .3 : 1) * (.8 + .4 * P.r()), i % 2 ? 1.05 : .98); t += .0425 + P.r() * .003; } }
+    return drive(x, 1.35);
+  },
   laser(P, v) {
     const [f0, f1, tp, dec] = [[110, 3400, .042, .085], [38, 900, .16, .28], [2600, 120, .16, .13], [880, 1800, .012, .04]][v], x = buf(P, dec * P.d * 7 + .03);
     sweep(x, P, { f0: f0 * P.k, f1: f1 * P.k, tp: tp * P.d, dec: dec * P.d, at: .0012 });
@@ -280,6 +314,9 @@ const BASE = [
   { id: 'clap', pre: .008, name: 'Claps', vars: ['Studio', 'Analog', 'Crowd', 'Tight'], vol: .7, pan: 0, verb: .2, lvl: .7, takes: 2, st: 1 },
   { id: 'snap', pre: .012, name: 'Snaps', vars: ['Dry', 'Fat', 'Crowd', 'Soft'], vol: .65, pan: -.08, verb: .22, lvl: .55, takes: 2, st: 1 },
   { id: 'stomp', name: 'Stomp', vars: ['Boot', 'Wood floor', 'Crowd'], vol: .85, pan: 0, verb: .12, lvl: 1 },
+  { id: 'spoons', name: 'Spoons', vars: ['Clack', 'Double', 'Knee roll', 'Finger rake'], vol: .62, pan: .16, verb: .12, lvl: .62, takes: 2 },
+  { id: 'wash', name: 'Washboard', vars: ['Down', 'Up', 'Thimble tap', 'Down and up'], vol: .6, pan: -.18, verb: .08, lvl: .52, takes: 2 },
+  { id: 'bones', name: 'Bones', vars: ['Click', 'Triplet', 'Long roll', 'Low pair'], vol: .62, pan: .24, verb: .12, lvl: .6, takes: 2 },
   { id: 'htom', name: 'High tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .75, pan: .22, verb: .14, lvl: .85, hz: [158, 158, 245, 158] },
   { id: 'ltom', name: 'Low tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .8, pan: -.22, verb: .14, lvl: .9, hz: [90, 90, 140, 90] },
   { id: 'hand', name: 'Hand drum', vars: ['Conga', 'Slap', 'Muted', 'Bongo', 'Cajon'], vol: .7, pan: .15, verb: .12, lvl: .75, hz: [208, 335, 228, 405, 82] },
@@ -288,7 +325,7 @@ const BASE = [
 ];
 
 // every voice comes as a pair: the second starts on a different sound and sits on the other side
-const PAIR = { funeral: 1, rim: 1, chat: 3, ohat: 4, phat: 2, crash: 1, ride: 1, maracas: 1, tamb: 1, cowbell: 1, block: 1, clap: 2, snap: 1, stomp: 1, htom: 2, ltom: 3, hand: 3, bell: 2, laser: 1 };
+const PAIR = { funeral: 1, rim: 1, chat: 3, ohat: 4, phat: 2, crash: 1, ride: 1, maracas: 1, tamb: 1, cowbell: 1, block: 1, clap: 2, snap: 1, stomp: 1, spoons: 1, wash: 1, bones: 1, htom: 2, ltom: 3, hand: 3, bell: 2, laser: 1 };
 const LANES = BASE.flatMap(l => PAIR[l.id] === undefined ? [l] : [{ ...l, name: l.name + ' 1' }, { ...l, id: l.id + '2', name: l.name + ' 2', syn: l.id, def: PAIR[l.id], pan: -l.pan }]);
 
 function finish(x, sr, lvl) {

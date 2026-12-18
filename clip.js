@@ -23,6 +23,15 @@ function hits(x, sr) {
   for (const h of out) { const s = Math.round(h[0] * sr), e = Math.min(x.length, s + Math.round(sr * .06)); let p = 0; for (let i = s; i < e; i++) p = Math.max(p, Math.abs(x[i])); let i = s; while (i < e && Math.abs(x[i]) < Math.max(p * .1, F * 1.3)) i++; h[0] = Math.max(h[0], (i - sr * .0015) / sr); }   // start right on the attack, so the voice never sounds late
   return out;
 }
+// One take from end to end: [start, end] in seconds with the quiet trimmed off both sides, or null if there was nothing to hear. A swell or a pause in the middle stays in.
+function ends(x, sr) {
+  const hop = Math.max(1, Math.round(sr * .005)), n = Math.floor(x.length / hop), e = new Float32Array(n); if (n < 4) return null;
+  for (let i = 0; i < n; i++) { let m = 0; for (let j = i * hop; j < (i + 1) * hop; j++) { const v = Math.abs(x[j]); if (v > m) m = v; } e[i] = m; }
+  const P = peak(e), F = Float32Array.from(e).sort()[Math.floor(n * .1)]; if (P < .006) return null;
+  const on = Math.max(P * .04, Math.min(F * 3, P * .3)), loud = i => e[i] >= on; let a = 0, b = n - 1;
+  while (a < n - 1 && !(loud(a) && loud(a + 1))) a++; while (b > a && !(loud(b) && loud(b - 1))) b--; if (b <= a) { a = b = e.indexOf(P); }
+  return [Math.max(0, a * hop / sr - .01), Math.min(x.length / sr, (b + 1) * hop / sr + .06)];
+}
 // The chosen stretch as 16-bit mono: centred, at full level, with ends too short to hear that stop clicks.
 function cut(x, sr, a, b) {
   const s = Math.max(0, Math.round(a * sr)), y = x.slice(s, Math.min(x.length, Math.round(b * sr), s + LONG * sr)), n = y.length; let dc = 0; for (let i = 0; i < n; i++) dc += y[i]; dc /= n || 1; for (let i = 0; i < n; i++) y[i] -= dc;
@@ -67,5 +76,5 @@ function aac(ab) {
     }
   } catch (e) {} return null;
 }
-return { LONG, mono, hits, cut, shape, wav, unwav, aac };
+return { LONG, mono, hits, ends, cut, shape, wav, unwav, aac };
 })();
