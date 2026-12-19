@@ -234,14 +234,21 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 #padset{flex:none}#padcfg label span{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}#padcfg .r{flex-wrap:nowrap}#padcfg [data-z]{flex:none}#padcfg{display:grid;gap:8px}#p-pads>.in{min-height:100%;height:auto;grid-template-rows:auto auto minmax(250px,1fr)}
 #pad[data-pc="3"] .pd>[data-id],#pad[data-pc="4"] .pd>[data-id]{justify-content:flex-end;padding-bottom:9px;font-size:19px;gap:2px}#pad[data-pc="4"] .pd>[data-id]{font-size:17px;padding:0 2px 7px}#pad[data-pc="4"] .pd small{display:none}#pad[data-pc="3"],#pad[data-pc="4"]{grid-auto-rows:minmax(84px,1fr)}#pad[data-pc="4"] .bx{width:30px;height:28px;top:4px;right:4px}#pad[data-pc="3"] .bx{height:30px}
 @media(max-width:400px){#pad[data-pc="2"] .pd>[data-id]{font-size:20px}}@media(max-height:740px){#pad[data-pc="2"] .pd>[data-id]{justify-content:flex-end;padding-bottom:13px}}@media(max-width:350px){.cats{grid-template-columns:repeat(2,minmax(0,1fr))}#start h3{font-size:16px}#padset{padding:0 8px;font-size:15px}}
-/* the Pads page: one thin bar, then nothing but pads. The arrow brings the other buttons back */
-#p-pads{padding:8px 8px 8px}#p-pads>.in{display:flex;flex-direction:column;gap:8px;min-height:100%}#p-pads>.in>#pad{flex:1 0 auto;min-height:250px}#pinfo:not(:has(>:not([hidden]))){display:none}
-#pbar{flex-wrap:nowrap;gap:8px}#pbar button{min-height:46px}#halt{flex:1.2;font-size:20px;display:flex;align-items:center;justify-content:center;gap:9px}#halt i{width:15px;height:15px;border-radius:3px;background:currentColor}#halt.run{background:linear-gradient(#ef7a62,#d9583f 55%,#b7412b);color:#210502}
-#back{flex:1.2;font-size:20px;line-height:1.05;padding:0 6px}#back small{display:block;font:500 14px/1.1 Barlow,system-ui,sans-serif;color:var(--mut)}#back:not(:disabled){background:linear-gradient(#efc878,#d8a248 55%,#c08a34);color:#2b1a00}#back:not(:disabled) small{color:#4b321b}#back:disabled{opacity:.62}
-#pmore svg{width:24px;height:24px;transition:transform .18s}#pmore[aria-expanded=true] svg{transform:rotate(180deg)}
-.lean #hrow,.lean #ptabs{display:none}.lean header .r+.r{margin-bottom:0!important}
+/* the Pads page: the whole screen, one thin bar, then nothing but pads. The arrow drops the other buttons down */
+.full header,.full nav,.full #note{display:none!important}
+#p-pads{padding:8px}.full #p-pads{padding:calc(6px + env(safe-area-inset-top,0px)) 8px max(8px,calc(env(safe-area-inset-bottom,0px) - 6px))}
+#p-pads>.in{display:flex;flex-direction:column;gap:8px;min-height:100%}#p-pads>.in>#pad{flex:1 0 auto;min-height:250px}#pinfo:not(:has(>:not([hidden]))){display:none}.full #p-pads>.in{animation:padsin .18s ease-out}@keyframes padsin{from{opacity:0;transform:scale(.97)}}
+#pbar{flex-wrap:nowrap;gap:6px}#pbar button{min-height:46px}#pbar svg{width:24px;height:24px;display:block;margin:auto}#halt{flex:1 1 0;font-size:20px;padding:0 6px;display:flex;align-items:center;justify-content:center;gap:8px}#halt i{width:14px;height:14px;border-radius:3px;background:currentColor;flex:none}#halt.run{background:linear-gradient(#ef7a62,#d9583f 55%,#b7412b);color:#210502}
+#pplay svg{fill:currentColor}#pplay.arm{box-shadow:inset 0 0 0 2.500px #ef7a62;animation:armp 1.1s ease-in-out infinite}@keyframes armp{50%{box-shadow:inset 0 0 0 2.500px #ef7a6255}}
+#arm i{width:20px;height:20px;border-radius:50%;background:#d9583f;box-shadow:0 0 0 2px #24140a;display:block;margin:auto}#arm.on{background:#5a1a0c;box-shadow:inset 0 0 0 2.500px #ef7a62}#arm.on i{background:#ff7d63}#arm.rec{background:linear-gradient(#ef7a62,#d9583f 55%,#b7412b);animation:recb 1.1s ease-in-out infinite}#arm.rec i{border-radius:4px;background:#fff1dc;box-shadow:none;width:17px;height:17px}
+#back{flex:1.25 1 0;font-size:19px;line-height:1.05;padding:0 4px}#back small{display:block;font:500 13px/1.1 Barlow,system-ui,sans-serif;color:var(--mut);white-space:nowrap}#back:not(:disabled){background:linear-gradient(#efc878,#d8a248 55%,#c08a34);color:#2b1a00}#back:not(:disabled) small{color:#4b321b}#back:disabled{opacity:.62}
+#pmore svg{transition:transform .18s}#pmore[aria-expanded=true] svg{transform:rotate(180deg)}#pexit{flex:none;width:34px;padding:0;background:none;box-shadow:none;color:var(--mut)}#pbar #pexit svg{width:20px;height:20px}
+#pdrop:not([hidden]){display:grid;gap:8px;padding:8px;border-radius:10px;background:#0f0804b3;box-shadow:inset 0 2px 5px #000a}#pdrop .r{flex-wrap:nowrap;gap:6px;margin:0}#pdrop #hrow>#loop{flex:1}#dopt button{padding:0 8px}#pdrop .bpm{background:#21130ae6}
+.full #toast{inset:auto 12px calc(18px + env(safe-area-inset-bottom,0px));top:auto}
 #pad .pd>[data-id]{font-size:24px}#pad .pd>[data-id] small{font-size:16px}#pad[data-pc="2"] .pd>[data-id]{justify-content:center;padding-bottom:4px}#pad.nobx:not(.set) .bx{display:none}#pad.set .bx{visibility:visible}#pad.nobx[data-pc="3"] .pd>[data-id],#pad.nobx[data-pc="4"] .pd>[data-id]{justify-content:center;padding-bottom:4px}
-#pad .slot{font-size:16px}#padcfg .r>span.x{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+#pad .slot{font-size:16px}
+.tall[aria-pressed=true] small{color:#4b321b}.meter{position:relative;height:26px;border-radius:7px;background:#130b06;overflow:hidden}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a96f3f,#efc878)}.meter b{position:absolute;top:0;bottom:0;width:3px;background:var(--sky)}
+@media(max-width:350px){#pbar{gap:4px}#pbar .ic{width:40px}#halt,#back{font-size:17px}#halt{gap:5px;padding:0 3px}#halt i{width:11px;height:11px}#back small{font-size:12px}#pexit{width:28px}#dopt button{padding:0 5px;font-size:15px}}
 /* how new hits land, in a voice's window */
 .hits{display:grid;gap:5px}.hits>span{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}.hits .seg button,details .seg [data-mk]{padding:0 4px}details .seg{margin:0 14px 12px}details .sls{margin:0 14px 12px}
 @media(max-height:480px) and (min-width:560px){#pbar button{min-height:40px}}
@@ -280,8 +287,8 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
     </div>
   </section>
   <section id="p-pads" class="page" hidden><div class="in">
-    <div class="r" id="pbar"><button id="halt"><i aria-hidden="true"></i>Stop</button><button id="back" disabled>Reset</button><button class="ic" id="pmore" aria-expanded="false" aria-label="Show the other buttons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.500 12 16.500 19 9.500" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
-    <div class="r" id="ptabs"><button id="rec" aria-pressed="false">Record taps</button><div class="seg x" id="pset" aria-label="Pads"><button data-v="1">Pads</button><button data-v="4">Notes</button></div><button id="padset" aria-pressed="false">Set up</button></div>
+    <div class="r" id="pbar"><button class="ic" id="pplay" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="ppi" d="M7 3.500v17l14-8.500z"/></svg></button><button id="halt"><i aria-hidden="true"></i>Stop</button><button class="ic" id="arm" aria-pressed="false" aria-label="Arm recording"><i></i></button><button id="back" disabled>Reset</button><button class="ic" id="pmore" aria-expanded="false" aria-label="Show the other buttons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.500 12 16.500 19 9.500" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="pexit" aria-label="Close the pads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></svg></button></div>
+    <div id="pdrop" hidden><div class="r" id="dtop"></div><div class="r" id="ptabs"><button id="rec" aria-pressed="false">Record…</button><div class="seg x" id="pset" aria-label="Pads"><button data-v="1">Pads</button><button data-v="4">Notes</button></div><button id="padset" aria-pressed="false">Set up</button></div><div class="r" id="dopt"><button id="dsave">Save</button><button id="boxes" class="x" aria-pressed="true">Pad options: on</button><button id="shakeb" class="x" aria-pressed="false" aria-haspopup="dialog">Shake: off</button></div></div>
     <div id="pinfo"><div id="hush" hidden></div><div id="free" hidden></div><div id="padcfg" hidden></div><div id="notes" hidden></div></div>
     <div id="pad"></div>
   </div></section>
@@ -308,6 +315,7 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 <dialog id="d-rec"><div class="sh" id="recs"></div></dialog>
 <dialog id="d-free"><div class="sh" id="freeb"></div></dialog>
 <dialog id="d-take"><div class="sh" id="takeb"></div></dialog>
+<dialog id="d-shake"><div class="sh" id="shake"></div></dialog>
 <dialog id="d-rep"><div class="sh" id="repb"></div></dialog>
 <dialog id="d-map"><div class="map">
   <div class="r"><h2 class="x">Whole song</h2><button id="mapx">Done</button></div>

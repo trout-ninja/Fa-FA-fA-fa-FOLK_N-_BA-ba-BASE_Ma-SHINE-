@@ -896,7 +896,7 @@ let toastT; function toast(m, ms = 2600) { const t = $('toast'); t.textContent =
 const press = (box, v) => box.querySelectorAll('[data-v]').forEach(b => b.setAttribute(box.id === 'tabs' ? 'aria-selected' : 'aria-pressed', b.dataset.v === String(v)));
 const count = p => Object.values(p.hits).reduce((a, h) => a + Object.keys(h).length, 0);
 const PLAY = 'M7 3.500v17l14-8.500z', PAUSE = 'M5 3.500h5v17H5zM14 3.500h5v17h-5z';
-function drawPlay() { if (E.on) ui.armed = false; drawBack(); if ($('d-map').open) { mapInfo(); if (!E.on) $('maph').hidden = true; } $('pi').setAttribute('d', E.on ? PAUSE : PLAY); $('play').setAttribute('aria-label', E.on ? 'Pause' : 'Play'); const p = $('sp'); if (p) p.textContent = E.on ? 'Pause' : 'Play'; const q = $('finb').querySelector('[data-a=listen]'); if (q) q.textContent = E.on ? 'Pause' : 'Listen'; }
+function drawPlay() { if (E.on) ui.armed = false; drawBack(); drawRec(); $('ppi').setAttribute('d', E.on ? PAUSE : PLAY); $('pplay').setAttribute('aria-label', E.on ? 'Pause' : 'Play'); if ($('d-map').open) { mapInfo(); if (!E.on) $('maph').hidden = true; } $('pi').setAttribute('d', E.on ? PAUSE : PLAY); $('play').setAttribute('aria-label', E.on ? 'Pause' : 'Play'); const p = $('sp'); if (p) p.textContent = E.on ? 'Pause' : 'Play'; const q = $('finb').querySelector('[data-a=listen]'); if (q) q.textContent = E.on ? 'Pause' : 'Listen'; }
 const times = n => n === 0 ? 'plays until you stop it' : n === 1 ? 'plays once' : 'plays ' + n + ' times';
 const bpmText = v => (Math.round(v * 100) / 100).toString();
 function drawHead() {
@@ -1004,9 +1004,9 @@ function drawPads() {
   drawHush(); drawFreeBar(); lean(); drawBack();
   if (ui.set !== 4) ui.set = 1; const notes = ui.set === 4, taking = !notes && R.quick && (R.on || R.wait), set = ui.setup && !notes; drawRec(); press($('pset'), ui.set); $('padset').hidden = notes; $('padset').setAttribute('aria-pressed', set); $('padset').textContent = set ? 'Done' : 'Set up'; $('padset').disabled = FT.on; $('notes').hidden = !notes; $('padcfg').hidden = !set; $('pad').classList.toggle('nt', notes); $('pad').classList.toggle('set', set);
   if (notes) { drawNotes(); return; }
-  if (set) $('padcfg').innerHTML = `<p>Drag a pad to move it. Tap its small box for its options.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${[[0, 'Off'], [24, '1/8'], [16, '1/8 triplets'], [12, '1/16'], [8, '1/16 triplets'], [6, '1/32']].map(([v, n]) => `<option value="${v}"${v === S.roll ? ' selected' : ''}>${n}</option>`).join('')}</select></label><div class="r"><span class="x">Small box while you play</span><div class="seg" data-box="bx" aria-label="Small box on each pad">${[[1, 'Show'], [0, 'Hide']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${!!v === mine.box}">${n}</button>`).join('')}</div></div>${slide('Pad timing', 'padSnap', 0, 1, .01)}`;
+  if (set) $('padcfg').innerHTML = `<p>Drag a pad to move it. Tap its small box for its options.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${[[0, 'Off'], [24, '1/8'], [16, '1/8 triplets'], [12, '1/16'], [8, '1/16 triplets'], [6, '1/32']].map(([v, n]) => `<option value="${v}"${v === S.roll ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${slide('Pad timing', 'padSnap', 0, 1, .01)}`;
   const off = taking ? ' disabled' : ''; $('pad').style.setProperty('--pc', S.padCols); $('pad').style.setProperty('--pw', S.padCols + 2); $('pad').dataset.pc = S.padCols;
-  $('pad').innerHTML = S.pads.map((id, j) => { if (taking && j === ui.takeAt) return takeHTML(); const l = id && lane(id); return l ? `<div class="pd${hushed(id) ? ' hush' : ''}" data-p="${j}"><button data-id="${id}"${off}><b>${plainName(l)}</b><small>${hushed(id) || withHit(l)}</small></button><button class="bx" data-box="${id}" aria-label="Options for ${l.nm}"${off}>${BOX}</button></div>` : `<button class="slot" data-p="${j}" data-slot="${j}" aria-label="Empty pad ${j + 1}. Pick a voice"${off}><b>+</b><span>Empty</span></button>`; }).join('') + (taking && ui.takeAt >= S.pads.length ? takeHTML() : set ? '' : `<button class="slot add" data-slot="${S.pads.length}" aria-label="Add a pad"${off}><b>+</b></button>`);
+  $('pad').innerHTML = S.pads.map((id, j) => { if (taking && j === ui.takeAt) return takeHTML(); const l = id && lane(id); return l ? `<div class="pd${hushed(id) ? ' hush' : ''}" data-p="${j}"><button data-id="${id}"${off}><b>${plainName(l)}</b><small>${hushed(id) || withHit(l)}${SH.on && id === shakeId() ? ' · Shake' : ''}</small></button><button class="bx" data-box="${id}" aria-label="Options for ${l.nm}"${off}>${BOX}</button></div>` : `<button class="slot" data-p="${j}" data-slot="${j}" aria-label="Empty pad ${j + 1}. Pick a voice"${off}><b>+</b><span>Empty</span></button>`; }).join('') + (taking && ui.takeAt >= S.pads.length ? takeHTML() : set ? '' : `<button class="slot add" data-slot="${S.pads.length}" aria-label="Add a pad"${off}><b>+</b></button>`);
 }
 // The same voice at sixteen pitches, low at the bottom. A pad's number is the one its square shows on the grid.
 const SCALES = { major: ['Major', [0, 2, 4, 5, 7, 9, 11]], minor: ['Minor', [0, 2, 3, 5, 7, 8, 10]], five: ['Five notes', [0, 2, 4, 7, 9]], all: ['Every note', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]] };
@@ -1820,7 +1820,7 @@ $('loop').onclick = () => { const p = S.pats[cur()]; S.loop = S.loop ? null : p.
 $('follow').onclick = () => { if (ui.hold) ui.hold = false; else ui.follow = !ui.follow; drawFollow(); };
 $('sig').innerHTML = Object.keys(SIGS).map(s => `<option>${s}</option>`).join(''); $('sig').onchange = e => { const on = E.on; stop(); setSig(e.target.value); commit(); drawAll(); if (on) play({ at: ui.pos }); };
 $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo); $('save').onclick = () => save(); $('name').onclick = () => { drawFile(); $('d-file').showModal(); };
-function tab(v) { ui.tab = v; for (const t of ['beat', 'pads', 'mix', 'song']) $('p-' + t).hidden = t !== v; press($('tabs'), v); if (v === 'beat') { const x = ui.bar; drawPats(); drawGrid(); if (Math.floor(($('gs').scrollLeft + 20) / bw()) !== x && !(E.on && following())) goBar(x); } if (v === 'song') drawSong(); if (v === 'mix') drawMix(); seen = null; lean(); drawBack(); }
+function tab(v) { if (v === 'pads' && ui.tab !== 'pads') { ui.from = ui.tab; mine.more = false; } if (v !== 'pads') { ui.setup = false; if (!ui.rec) ui.arm = false; } ui.tab = v; for (const t of ['beat', 'pads', 'mix', 'song']) $('p-' + t).hidden = t !== v; press($('tabs'), v); if (v === 'beat') { const x = ui.bar; drawPats(); drawGrid(); if (Math.floor(($('gs').scrollLeft + 20) / bw()) !== x && !(E.on && following())) goBar(x); } if (v === 'song') drawSong(); if (v === 'mix') drawMix(); seen = null; lean(); drawBack(); }
 $('tabs').onclick = e => { if (e.target.dataset.v) tab(e.target.dataset.v); };
 
 $('pats').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; if (i === cur()) { openSec(i); return; } ui.hold = E.on && !S.loop ? true : ui.hold; goBar(lay().st[i], true); drawFollow(); if (S.loop) { S.loop = S.pats[i].id; E.pass = 1; commit(); drawHead(); jump(barF(lay().st[i])); } };
@@ -1875,7 +1875,7 @@ $('fx').onclick = e => {
 // ---------- recording ----------
 // Taps: the beat plays and what you tap is written into it. One Undo takes back the whole take.
 function drawRec() {
-  const on = catching(); $('rec').setAttribute('aria-pressed', on); $('rec').textContent = on ? 'Recording' : 'Record taps'; $('recb').setAttribute('aria-pressed', on); $('recb').setAttribute('aria-label', on ? 'Stop recording' : 'Record');
+  const on = catching(); $('rec').setAttribute('aria-pressed', on); $('rec').textContent = on ? 'Stop recording' : 'Record…'; $('arm').className = 'ic' + (on ? ' rec' : ui.arm ? ' on' : ''); $('arm').setAttribute('aria-pressed', on || !!ui.arm); $('arm').setAttribute('aria-label', on ? 'Stop recording' : ui.arm ? 'Armed. Tap to disarm' : 'Arm recording'); $('pplay').classList.toggle('arm', !!ui.arm && !on && !E.on); $('recb').setAttribute('aria-pressed', on); $('recb').setAttribute('aria-label', on ? 'Stop recording' : 'Record');
 }
 function tapsOn() { const f = startAt(); ui.rec = true; padTakeLast = null; ui.took = new Map; ui.base = last; tab('pads'); drawRec(); if (!E.on) play({ at: f, count: ui.cin }); }
 function tapsOff() {
@@ -1883,7 +1883,7 @@ function tapsOff() {
   if (!C.id) { const i = undo.lastIndexOf(ui.base); if (i < 0) undo = [ui.base]; else undo.length = i + 1; drawHead(); } toast(n === 1 ? '1 hit recorded.' : n + ' hits recorded.' + (C.id ? '' : ' Undo takes back all of them.'), 3400);
 }
 const tapsEnd = () => { if (counting()) stop(); else tapsOff(); };
-$('rec').onclick = () => { if (FT.on) freeOff(); else if (ui.rec) tapsEnd(); else tapsOn(); };
+$('rec').onclick = () => $('recb').onclick();
 function keepCount() { try { localStorage.setItem('drums-count', ui.cin + (ui.cinp ? '1' : '0')); } catch (e) {} drawRec(); }
 function drawRecs() {
   $('recs').innerHTML = `<div class="r"><h2 class="x">Record</h2><button data-a="close">Done</button></div>
@@ -2123,7 +2123,7 @@ function unsavedBoxes() { if (!saved) return null; const o = sane(JSON.parse(sav
 function drawBack() {
   const b = $('back'), busy = E.on || FT.on || R.on || ui.rec; $('halt').classList.toggle('run', !!busy); if (busy || ui.tab !== 'pads') { if (busy) { b.disabled = true; b.innerHTML = 'Reset'; } return; }
   const u = ui.armed ? unsavedBoxes() : null; b.disabled = !u || !(u.n || u.moved);
-  b.innerHTML = 'Reset' + (!ui.armed ? '' : `<small>${!saved ? 'Not saved yet' : u.n ? u.n + (u.n === 1 ? ' unsaved box' : ' unsaved boxes') : u.moved ? 'Sections changed' : 'Nothing to reset'}</small>`);
+  b.innerHTML = 'Reset' + (!ui.armed ? '' : `<small>${!saved ? 'Not saved yet' : u.n ? u.n + ' unsaved' : u.moved ? 'Sections moved' : 'All saved'}</small>`);
 }
 function silence() {                                          // cut off whatever is still ringing: the hits, the room and the echoes
   if (!G) return; const g = G, t = ctx.currentTime, h = g.half.gain; h.cancelScheduledValues(t); h.setValueAtTime(h.value, t); h.linearRampToValueAtTime(0, t + .02);
@@ -2144,14 +2144,87 @@ function resetBoxes() {
     if (o.own[id] && !S.own[id]) S.own = { ...S.own, [id]: o.own[id] }; if (o.dups[id] && !S.dups[id]) S.dups = { ...S.dups, [id]: o.dups[id] }; if (BY[id] && o.names[id]) S.names = { ...S.names, [id]: o.names[id] }; S.tracks[id] = o.tracks[id]; seat(S.rack, id); if (o.pads.includes(id)) seat(S.pads, id);
   }
   if (o.sig !== S.sig) setSig(o.sig); S.pats = o.pats; S.park = o.park; if (!S.pats.some(p => p.id === S.loop)) S.loop = null; ui.bar = clamp(ui.bar, 0, nbars() - 1);
-  ready().apply(); commit(); drawAll(); fetchOwn(); drawBack(); toast(`${u.n ? u.n + (u.n === 1 ? ' box is' : ' boxes are') : 'Your sections are'} back to your last save. Your dials stayed put. Undo brings ${u.n === 1 ? 'it' : 'them'} back.`, 4200);
+  ready().apply(); commit(); drawAll(); fetchOwn(); drawBack(); toast(`${u.n ? u.n + (u.n === 1 ? ' box is' : ' boxes are') : 'Your sections are'} back to your last save. Your dials stayed put. Undo is under the arrow.`, 4200);
 }
 $('halt').onclick = stopAll; $('back').onclick = resetBoxes;
 // The small box on each pad, and the rows of buttons above them. Both choices belong to this phone, not to the beat.
-const mine = { box: true, more: false }; try { mine.box = localStorage.getItem('drums-box') !== '0'; mine.more = localStorage.getItem('drums-more') === '1'; } catch (e) {}
-function lean() { document.body.classList.toggle('lean', ui.tab === 'pads' && !mine.more); $('pad').classList.toggle('nobx', !mine.box); $('pmore').setAttribute('aria-expanded', mine.more); $('pmore').setAttribute('aria-label', mine.more ? 'Hide the other buttons' : 'Show the other buttons'); }
-$('pmore').onclick = () => { mine.more = !mine.more; if (!mine.more && (ui.setup || ui.set === 4)) { ui.setup = false; ui.set = 1; } try { localStorage.setItem('drums-more', mine.more ? '1' : '0'); } catch (e) {} lean(); drawPads(); };
-$('padcfg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.parentNode.dataset.box === 'bx') { mine.box = b.dataset.v === '1'; try { localStorage.setItem('drums-box', mine.box ? '1' : '0'); } catch (x) {} drawPads(); toast(mine.box ? 'Each pad has its box again.' : 'The boxes are off while you play. They’re still here in Set up.', 3200); return; } if (b.dataset.z) { S.zones = S.zones ? 0 : 1; toast(S.zones ? 'Tap the middle for loud, the edge for soft.' : 'Every tap is the same strength.'); } else S.padCols = +b.dataset.v; commit(); drawPads(); });
+const mine = { box: true, more: false, full: false }; try { mine.box = localStorage.getItem('drums-box') !== '0'; } catch (e) {}
+// Pads takes over the whole screen. The machine's own undo, tempo and loop buttons move into the drop-down while it's up, and go back to the top when it closes.
+function fullPads(on) {
+  mine.full = on; document.body.classList.toggle('full', on); const bpm = document.querySelector('.bpm'), one = $('save').parentNode, two = $('play').parentNode;
+  if (on) { $('dtop').append($('undo'), $('redo'), bpm, $('tap')); $('pdrop').insertBefore($('hrow'), $('ptabs')); } else { one.insertBefore($('undo'), $('save')); one.insertBefore($('redo'), $('save')); two.append(bpm, $('tap')); one.parentNode.append($('hrow')); }
+  drawHead(); awake();
+}
+function lean() {
+  const on = ui.tab === 'pads'; if (on !== mine.full) fullPads(on); $('pdrop').hidden = !mine.more; $('pad').classList.toggle('nobx', !mine.box);
+  $('pmore').setAttribute('aria-expanded', mine.more); $('pmore').setAttribute('aria-label', mine.more ? 'Hide the other buttons' : 'Show the other buttons'); $('boxes').setAttribute('aria-pressed', mine.box); $('boxes').textContent = 'Pad options: ' + (mine.box ? 'on' : 'off'); $('shakeb').setAttribute('aria-pressed', SH.on); $('shakeb').textContent = 'Shake: ' + (SH.on ? 'on' : 'off');
+}
+$('pmore').onclick = () => { mine.more = !mine.more; if (!mine.more) ui.setup = false; drawPads(); drawHead(); };
+$('pexit').onclick = () => tab(ui.from || 'beat');
+$('boxes').onclick = () => { mine.box = !mine.box; try { localStorage.setItem('drums-box', mine.box ? '1' : '0'); } catch (e) {} drawPads(); toast(mine.box ? 'Every pad has its options box.' : 'Every options box is off. They’re still there in Set up.', 2800); };
+$('dsave').onclick = () => save();
+// Arm it, press play, and your taps are kept. It stays armed, so Stop, Reset and play again gives you another try. Tapped mid-beat, it starts or ends recording right there.
+$('arm').onclick = () => { if (FT.on) { freeOff(); return; } if (ui.rec) { ui.arm = false; tapsEnd(); drawRec(); return; } ui.arm = !ui.arm; if (ui.arm && E.on) tapsOn(); else { drawRec(); if (ui.arm) tip('arm', 'Armed. Press play and your taps are recorded.'); } };
+$('pplay').onclick = () => { if (FT.on) freeOff(); else if (E.on) stop(); else if (ui.arm) tapsOn(); else go(); };
+
+// ---------- Shake to play ----------
+// The motion sensor reports about 60 times a second how hard the phone is being pushed, and which way. Adding those pushes up gives its speed.
+// A hit lands where a shaker's would: not when the phone sets off, but when it's slowed down hard, at the end of a stroke or as it turns round.
+const SH = { on: false, id: '', sens: .5, way: 2, n: 0, rate: 0, m: 0, log: [], lock: null, g: null, t: 0 }; try { const o = JSON.parse(localStorage.getItem('drums-shake') || '{}'); SH.id = String(o.id || ''); SH.sens = num(o.sens, .5, 0, 1); SH.way = o.way === 1 ? 1 : 2; } catch (e) {}
+const keepShake = () => { try { localStorage.setItem('drums-shake', JSON.stringify({ id: SH.id, sens: SH.sens, way: SH.way })); } catch (e) {} }, bite = () => 26 * Math.pow(.17, SH.sens);   // how hard a push counts, in metres a second each second. Gravity is 9.8
+const SHAKERS = ['maracas', 'tamb', 'spoons', 'bones', 'wash', 'cowbell'], shakeId = () => { const L = rack(); if (L.some(l => l.id === SH.id)) return SH.id; for (const k of SHAKERS) { const l = L.find(l => !l.own && (l.syn || l.src || l.id) === k); if (l) return l.id; } return L.length ? L[0].id : ''; };
+function jerks() {                                            // feed it every reading: the time in ms, the push along each side of the phone, what counts, and 1 or 2 hits a shake
+  let pt = null, p = [0, 0, 0], pm = 0, v = [0, 0, 0], top = 0, ready = true, dir = null, ref = null, last = -1e9, was = -1e9, gap = 0; const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], len = a => Math.hypot(a[0], a[1], a[2]);
+  return (t, a, limit, way) => {
+    const dt = pt === null ? 16 : clamp(t - pt, 4, 60), m = len(a), need = Math.max(limit, top * .3), sp = len(v), slowing = sp > .12 && -dot(a, v) > .3 * m * sp, turned = dir && dot(v, dir) < 0; let out = null;
+    if (m > need && slowing && t - last > 45 && (ready || turned)) {
+      const steady = t - last < 450; if (!steady) gap = 0; const w = Math.PI / clamp(gap || (steady ? t - last : 130), 50, 300), jump = Math.hypot(a[0] - p[0], a[1] - p[1], a[2] - p[2]) / dt, force = Math.min(m * 4, Math.hypot(m, jump / w));   // how hard this stroke will get, worked out from how fast it's building
+      const turn = t + (steady ? clamp((Math.PI / 2 - Math.asin(Math.min(1, m / force))) / w - dt * .35, 0, 110) : 0), u = v.map(x => x / sp);   // and when it will turn round, so the sound can be placed there
+      if (t - last > 600) ref = null; if (!ref) ref = u; if (steady) gap = gap ? gap * .5 + (turn - was) * .5 : turn - was; last = t; was = turn; dir = u; ready = false; if (way === 2 || dot(u, ref) > 0) out = { t: turn, force };
+    } else if (m < need * .45) ready = true;
+    top = Math.max(m, top * Math.exp(-dt / 350)); const k = Math.exp(-dt / 300); v = v.map((x, i) => x * k + (a[i] + p[i]) / 2 * dt / 1000); pt = t; p = a; pm = m; return out;
+  };
+}
+let feel = jerks();
+function onMove(e) {
+  let a = e.acceleration, x = a && a.x !== null && a.x !== undefined ? [a.x, a.y, a.z] : null; const t = e.timeStamp || performance.now();
+  if (!x) { const q = e.accelerationIncludingGravity; if (!q || q.x === null || q.x === undefined) return; const r = [q.x, q.y, q.z]; SH.g = SH.g ? SH.g.map((g, i) => g + (r[i] - g) * .04) : r; x = r.map((v, i) => v - SH.g[i]); }   // some phones only give the push with gravity in it
+  SH.n++; if (SH.t) SH.rate += (Math.max(1, t - SH.t) - SH.rate) * (SH.n < 5 ? 1 : .05); SH.t = t; SH.m = Math.max(Math.hypot(...x), SH.m * .9);
+  const h = feel(t, x, bite(), SH.way); if (!h || !(ui.tab === 'pads' && !document.querySelector('dialog[open]') || $('d-shake').open)) return; const id = shakeId(); if (!id) return;
+  const b = bite(), lv = brushOf(id) !== 2 ? brushOf(id) : h.force < b * 1.7 ? 1 : h.force > b * 4 ? 3 : 2, p = ui.pitch[id] || 0, now = performance.now(), ahead = clamp(h.t - now, -120, 110) / 1000, late = (ctx.outputLatency || ctx.baseLatency || 0) + LAG; SH.log.push([now, lv]); if (SH.log.length > 40) SH.log.shift();
+  ready(); if (ctx.state !== 'running') { unlock(); return; } hit(G, id, ctx.currentTime + Math.max(0, ahead - late), lv, p); lit(id, p); if (FT.on) freeHit(id, lv, p, now + ahead * 1000); else recordPad(id, lv, p, heard() + ahead);
+}
+function awake() {                                            // a phone that's being shaken isn't being touched, and would go to sleep
+  const want = SH.on && ui.tab === 'pads' && !document.hidden; if (want && !SH.lock && navigator.wakeLock) { SH.lock = 'soon'; navigator.wakeLock.request('screen').then(w => { if (SH.on) { SH.lock = w; w.addEventListener('release', () => { SH.lock = null; }); } else { w.release(); SH.lock = null; } }, () => { SH.lock = null; }); }
+  if (!want && SH.lock && SH.lock.release) { SH.lock.release().catch(() => {}); SH.lock = null; }
+}
+document.addEventListener('visibilitychange', awake);
+function shakeOff() { removeEventListener('devicemotion', onMove); SH.on = false; awake(); lean(); if (ui.set !== 4) drawPads(); if ($('d-shake').open) drawShake(); }
+async function shakeOn() {
+  const M = window.DeviceMotionEvent; if (!M) { toast('This device doesn’t share its motion sensor with apps.', 3600); return; } ready(); unlock();
+  if (typeof M.requestPermission === 'function') { let ok = ''; try { ok = await M.requestPermission(); } catch (e) {} if (ok !== 'granted') { toast('It needs your OK to feel the phone move. Close the app all the way, open it again, turn Shake on and tap Allow.', 6500); return; } }
+  feel = jerks(); Object.assign(SH, { on: true, n: 0, rate: 16, m: 0, log: [], g: null, t: 0 }); if (!SH.id) SH.id = shakeId(); addEventListener('devicemotion', onMove); awake(); lean(); drawPads(); if ($('d-shake').open) drawShake(); setTimeout(() => { if (SH.on && !SH.n) { shakeOff(); toast('No movement came through. This device may not have the sensor, or it’s switched off for this site.', 5000); } }, 1600);
+}
+function drawShake() {
+  const L = rack(), id = shakeId(); $('shake').innerHTML = `<div class="r"><h2 class="x">Shake to play</h2><button data-a="close">Done</button></div><p>Jerk the phone and it plays a voice. The hit lands when you stop or turn round, the way a shaker does. Harder is louder. Keep a good grip.</p>
+  <button class="tall ${SH.on ? '' : 'go'}" data-a="sw" aria-pressed="${SH.on}">${SH.on ? 'Turn it off' : 'Turn it on'}<small>${SH.on ? 'It’s listening now. Give it a shake.' : 'Your phone may ask if the app can use motion. Tap Allow.'}</small></button>
+  ${SH.on ? '<div class="card"><div class="meter" id="shm"><i></i><b></b></div><p class="num" id="shn">Waiting for a shake…</p></div>' : ''}
+  <h3>It plays</h3>${L.length ? chips('sv', L.map(l => [l.id, plainName(l)]), id) : '<p>Put a voice on a pad first.</p>'}
+  <h3>Hits</h3>${chips('sw', [[2, 'Both ways'], [1, 'One way']], SH.way)}<p>${SH.way === 2 ? 'Going out and coming back each make a hit, so two shakes give you four. Best for fast pulses.' : 'Only the stroke you start with makes a hit, like a drumstick. Best for single hits.'}</p>
+  <div class="sl"><span>How easily it plays</span><output>${pct(SH.sens)}</output><input type="range" id="shs" min="0" max="1" step=".02" value="${SH.sens}" style="${fill(SH.sens, 0, 1)}" aria-label="How easily it plays"></div>
+  ${iOS ? '<p>Does “Undo Typing” pop up when you shake? On your iPhone, open Settings, Accessibility, Touch and turn off Shake to Undo.</p>' : ''}`; cancelAnimationFrame(SH.raf); if (SH.on) shakeMeter();
+}
+function shakeMeter() {                                       // how hard it's moving, where the line is, and how fast the hits are coming
+  const el = $('shm'); if (!el || !$('d-shake').open) return; const now = performance.now(); if (now - SH.t > 200) SH.m *= .9; el.firstChild.style.width = Math.min(100, SH.m / .5) + '%'; el.lastChild.style.left = Math.min(98, bite() / .5) + '%';
+  const L = SH.log.filter(h => now - h[0] < 1500), k = L.length > 2 ? (L.length - 1) / (L[L.length - 1][0] - L[0][0]) * 1000 : 0, z = SH.log[SH.log.length - 1]; $('shn').textContent = SH.n < 3 ? 'Waiting for a shake…' : `${Math.round(1000 / SH.rate)} readings a second` + (k && now - z[0] < 600 ? ` · ${k.toFixed(1)} hits a second` : z ? ` · last hit ${HITS[z[1]].toLowerCase()}` : ''); SH.raf = requestAnimationFrame(shakeMeter);
+}
+$('shakeb').onclick = () => { drawShake(); $('d-shake').showModal(); $('d-shake').scrollTop = 0; };
+$('shake').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a, x = b.parentNode.dataset.box; if (a === 'close') { $('d-shake').close(); return; } if (a === 'sw') { if (SH.on) shakeOff(); else shakeOn(); return; }
+  if (x === 'sv') { SH.id = b.dataset.v; audition(SH.id); } if (x === 'sw') { SH.way = +b.dataset.v; feel = jerks(); } if (x) { keepShake(); drawShake(); drawPads(); }
+});
+$('shake').addEventListener('input', e => { if (e.target.id !== 'shs') return; SH.sens = +e.target.value; e.target.parentNode.querySelector('output').textContent = pct(SH.sens); keepShake(); });
+$('padcfg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { S.zones = S.zones ? 0 : 1; toast(S.zones ? 'Tap the middle for loud, the edge for soft.' : 'Every tap is the same strength.'); } else S.padCols = +b.dataset.v; commit(); drawPads(); });
 $('padcfg').addEventListener('change', e => { if (e.target.id === 'rollsel') { S.roll = +e.target.value; commit(); drawPads(); } });
 
 $('song').addEventListener('click', e => {
@@ -2225,4 +2298,4 @@ async function boot(d) {
 }
 
 boot({}).then(freeBack);
-self.SEQ = { get S() { return S; }, get saved() { return saved; }, get G() { return G; }, voice, strikes, stopAll, resetBoxes, unsavedBoxes, mine, get audio() { return audio; }, E, ui, ctx, bounce, mixdown, F, oneFile, takeFile, fitTaps, barF, barAt, nbars, blocks, pageAt, patAt, lay, sane, goBar, xOf, plan, runOf, barKey, play, stop, C, own, FT, readTake, freeFit, freeKeep, barNotes };}
+self.SEQ = { get S() { return S; }, get saved() { return saved; }, get G() { return G; }, voice, strikes, stopAll, resetBoxes, unsavedBoxes, mine, SH, jerks, bite, get audio() { return audio; }, E, ui, ctx, bounce, mixdown, F, oneFile, takeFile, fitTaps, barF, barAt, nbars, blocks, pageAt, patAt, lay, sane, goBar, xOf, plan, runOf, barKey, play, stop, C, own, FT, readTake, freeFit, freeKeep, barNotes };}
