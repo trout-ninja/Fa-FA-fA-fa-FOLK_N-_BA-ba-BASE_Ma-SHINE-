@@ -106,7 +106,7 @@ const SHAPE = { att: 0, drop: 0, pdec: 0, part: 1, hit: 0, soft: .47, acc: 1.53,
 const swell = v => .3 * v * v, slower = v => Math.pow(8, v);   // seconds, and how many times longer
 const newTracks = (list = BASE) => Object.fromEntries(list.map(l => [l.id, { v: l.def || 0, vol: l.vol, pan: l.pan, verb: l.verb, tune: 0, dec: 1, tone: 0, mute: 0, solo: 0, bus: '', ins: [], ...SHAPE }]));
 function fresh() {
-  const s = { v: 3, id: uid(), name: 'Untitled beat', bpm: 137, sig: '3/4', swing: 50, swon: 4, human: .2, padSnap: 0, speed: 1, share: null, loop: null, rep: { beat: 0, song: 1 }, pats: [newPat()], park: [], own: {}, dups: {}, names: {}, rack: blank(), pads: blank(), padCols: 2, roll: 12, zones: 1, tracks: newTracks(), buses: { a: cleanBus(), b: cleanBus() }, fx: { type: 'hall', size: .45, amt: .8, drive: .1, glue: .35, drums: 1, master: .85, ins: [] }, song: null };
+  const s = { v: 3, id: uid(), name: 'Untitled beat', bpm: 137, sig: '3/4', swing: 50, swon: 4, human: .2, rollFeel: .6, padSnap: 0, speed: 1, share: null, loop: null, rep: { beat: 0, song: 1 }, pats: [newPat()], park: [], own: {}, dups: {}, names: {}, rack: blank(), pads: blank(), padCols: 2, roll: 12, zones: 1, tracks: newTracks(), buses: { a: cleanBus(), b: cleanBus() }, fx: { type: 'hall', size: .45, amt: .8, drive: .1, glue: .35, drums: 1, master: .85, ins: [] }, song: null };
   return s;
 }
 const mk = (lv, p, o) => o ? [lv, p, o] : [lv, p];              // a hit: strength, pitch, thirds past its slot
@@ -117,7 +117,7 @@ function cleanHit(h) {
   const taps = Array.isArray(h[3]) && h[3].filter(t => Array.isArray(t) && Number.isFinite(t[0]));
   if (taps && taps.length) {
     hit[2] = hit[2] || 0;
-    hit[3] = taps.map(t => [num(t[0], 0, -32, 32), num(t[1], hit[0], 1, 4) | 0, num(t[2], hit[1], -24, 24) | 0, num(t[3], hit[2], 0, 3) | 0, ...(t[4] ? [1] : [])]);   // a last 1 means loose: Pad timing leaves it alone
+    hit[3] = taps.map(t => [num(t[0], 0, -32, 32), num(t[1], hit[0], 1, 4) | 0, num(t[2], hit[1], -24, 24) | 0, num(t[3], hit[2], 0, 3) | 0, ...(t[4] & 3 ? [t[4] & 3] : [])]);   // a last number: 1 for loose, which Pad timing leaves alone, and 2 for part of a roll
   }
   return hit;
 }
@@ -159,7 +159,7 @@ function sane(o) {                                            // rebuild state f
   if (o.v !== 3) { o = { ...o, pats: (Array.isArray(o.pats) ? o.pats : []).map(finer), park: (Array.isArray(o.park) ? o.park : []).map(finer), swon: swung(o) }; if (o.v !== 2) o = { ...o, ...unroll(o), loop: null }; }
   s.id = /^[\w-]{4,40}$/.test(o.id) ? o.id : b.id; s.name = String(o.name || b.name).slice(0, 80); s.sig = SIGS[o.sig] ? o.sig : '4/4';
   s.bpm = num(o.bpm, 120, 20, 400); s.swing = num(o.swing, 50, 50, 75); s.swon = +o.swon === 8 ? 8 : 4; s.human = num(o.human, .2, 0, 1); s.speed = num(o.speed, 1, .5, 1.5);
-  s.padSnap = num(o.padSnap, 0, 0, 1);
+  s.padSnap = num(o.padSnap, 0, 0, 1); s.rollFeel = num(o.rollFeel, .6, 0, 1);
   s.own = cleanOwn(o.own); s.dups = cleanDups(o.dups); s.names = cleanNames(o.names); const R = roster(s).all, RB = roster(s).by; Object.assign(s.tracks, newTracks(R.filter(l => l.own || l.src))); const ids = new Set, uniq = p => { if (ids.has(p.id)) p.id = uid(); ids.add(p.id); return p; }, list = a => (Array.isArray(a) ? a : []).slice(0, MAXP).filter(isO).map((q, i) => uniq(cleanPat(q, i, R))); s.pats = list(o.pats); if (!s.pats.length) s.pats = [cleanPat({ id: 'first', g: 'first', k: 0, bars: 4 }, 0)]; s.park = list(o.park);
   s.loop = s.pats.some(p => p.id === o.loop) ? o.loop : null;
   for (const l of R) { const t = (o.tracks || {})[l.id] || {}, d = s.tracks[l.id]; Object.assign(d, { v: num(t.v, d.v, 0, l.vars.length - 1) | 0, vol: num(t.vol, d.vol, 0, 1.5), pan: num(t.pan, d.pan, -1, 1), verb: num(t.verb, d.verb, 0, 1), tune: num(t.tune, 0, -24, 24), dec: num(t.dec, 1, .2, 3), tone: num(t.tone, 0, -1, 1), mute: t.mute ? 1 : 0, solo: t.solo ? 1 : 0, bus: t.bus === 'a' || t.bus === 'b' ? t.bus : '', ins: FXR.clean(t.ins), hit: [1, 2, 3, 4].includes(+t.hit) ? +t.hit : 0 }); for (const k in LIMS) d[k] = num(t[k], SHAPE[k], ...LIMS[k]); }
@@ -197,6 +197,10 @@ const heard = () => ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0
 
 const bufs = {};
 const own = new Map;                                          // sound key -> { rate, pcm }
+function even(takes, ref) {                                    // takes should differ in grain and not in loudness, or a steady beat gets a limp. Each is matched to the ones the voice was mixed with
+  if (takes.length < 2) return; const pw = takes.map(a => { let e = 0; for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c), n = Math.min(d.length, a.sampleRate * .15 | 0); for (let i = 0; i < n; i++) e += d[i] * d[i]; } return e; }), want = pw.slice(0, ref).reduce((a, b) => a + b, 0) / Math.min(ref, takes.length);
+  takes.forEach((a, k) => { const g = clamp(Math.sqrt(want / (pw[k] || 1)), .6, 1.6); if (Math.abs(g - 1) > .01) for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= g; } });
+}
 function voice(id) {
   const l = lane(id), t = S.tracks[id]; if (!l || !t) return null; const key = [l.own ? strikeKeys(S.own[id]).join(':') : '', t.v, t.tune, t.dec, t.att, t.drop, t.pdec, t.part].join(), b = bufs[id], form = { attack: swell(t.att), drop: t.drop, glide: slower(t.pdec), part: t.part }; if (b && b.key === key) return b;
   if (l.own) {
@@ -210,7 +214,7 @@ function voice(id) {
     });
     return bufs[id] = { key, takes, n: 0 };
   }
-  const takes = []; for (let i = 0; i < (l.takes || 1); i++) { const ch = render(l.src || id, t.v, { sr: ctx.sampleRate, tune: t.tune, decay: t.dec, seed: i + 1 + (l.syn ? 10 : 0), ...form }), a = ctx.createBuffer(ch.length, Math.max(...ch.map(c => c.length)), ctx.sampleRate); ch.forEach((c, j) => a.copyToChannel(c, j)); takes.push(a); }
+  const takes = []; for (let i = 0; i < (l.takes || 1); i++) { const ch = render(l.src || id, t.v, { sr: ctx.sampleRate, tune: t.tune, decay: t.dec, seed: i + 1 + (l.syn ? 10 : 0), ...form }), a = ctx.createBuffer(ch.length, Math.max(...ch.map(c => c.length)), ctx.sampleRate); ch.forEach((c, j) => a.copyToChannel(c, j)); takes.push(a); } even(takes, l.ref || 1);
   return bufs[id] = { key, takes, n: 0 };
 }
 const irs = {};
@@ -257,26 +261,28 @@ const hatOf = id => { const l = lane(id); return /^(chat|phat|ohat)(2?)$/.exec(l
 const NORMAL = .72, loudness = (t, lv) => lv === 4 ? .85 : NORMAL * (lv === 1 ? t.soft : lv === 3 ? t.acc : 1);
 const brushOf = id => S.tracks[id] && S.tracks[id].hit || ui.brush;   // the strength a new hit gets: the voice's own, or else the one picked under the grid
 // Resolve take, pitch and velocity once per strike. Offline stems keep these choices until every lane is written.
-function strikes(id, t, lv, pitch, loose, now, counters, emit) {
+function strikes(id, t, lv, pitch, loose, now, counters, emit, push = 1) {
   const b = voice(id), L = lane(id);
   if (!b || !b.takes.length) return false;
   const start = Math.max(now, t - (L.pre || 0) - (counters ? F.wet ? ownLag(id) : 0 : fxLag(id)));
   const T = S.tracks[id], feel = L.own ? null : SYN.touchOf(L.src || id, T.v), tint = k => feel ? { f: feel[0], db: k < 0 ? feel[1] * Math.min(1.4, -k) : feel[2] * Math.min(1.6, k) } : null;   // harder is brighter, softer is duller
   function add(time, level, variation, colour) {
     const take = counters ? (counters[id] || 0) : b.n;
-    if (counters) counters[id] = take + 1;
-    else b.n++;
+    const on = 1 + (push !== 1 && b.takes.length > 2 ? Math.floor(Math.random() * (b.takes.length - 1)) : 0);   // in a roll the takes come in no set order, but never the same one twice running
+    if (counters) counters[id] = take + on;
+    else b.n += on;
     emit({ time, buffer: b.takes[take % b.takes.length],
-      rate: Math.pow(2, pitch / 12) * (1 + (Math.random() - .5) * .016 * variation),
+      rate: Math.pow(2, pitch / 12) * (1 + (Math.random() - .5) * .016 * variation + (push === 1 ? 0 : (push - 1) * .02 + (Math.random() - .5) * (b.takes.length < 2 ? .014 : .007))),
       gain: level * (1 + (Math.random() - .5) * .5 * variation), tint: colour });
   }
   if (lv === 4) add(Math.max(now, start - T.gap), .85 * T.lead, 0, tint(-(1 - T.lead) / .6));
-  add(start, loudness(T, lv), loose, lv === 1 ? tint(-(1 - T.soft) / .53) : lv === 3 ? tint((T.acc - 1) / .53) : null);
+  const own1 = lv === 1 ? tint(-(1 - T.soft) / .53) : lv === 3 ? tint((T.acc - 1) / .53) : null, more1 = push === 1 ? null : tint((push - 1) / .53) || { f: 2500, db: clamp((push - 1) * 9, -4, 3) };
+  add(start, Math.min(1.6, loudness(T, lv) * push), loose, own1 && more1 ? { f: own1.f, db: own1.db + more1.db } : own1 || more1);
   return true;
 }
-function hit(G, id, t, lv, pitch = 0, loose = 0) {
+function hit(G, id, t, lv, pitch = 0, loose = 0, push = 1) {
   const c = G.c, now = c === ctx ? c.currentTime : 0;
-  strikes(id, t, lv, pitch, loose, now, null, note => soundStrike(G, id, note));
+  strikes(id, t, lv, pitch, loose, now, null, note => soundStrike(G, id, note), push);
 }
 function shade(c, q) { if (!q || Math.abs(q.db) < .2) return null; const b = c.createBiquadFilter(); b.type = 'highshelf'; b.frequency.value = q.f; b.gain.value = q.db; return b; }
 function soundStrike(G, id, note) {
@@ -364,6 +370,24 @@ function loopBars() { const i = S.loop ? S.pats.findIndex(p => p.id === S.loop) 
 // ---------- sequencer ----------
 let justPlayed = new WeakMap(), padTakeLast = null;
 const E = { on: false, log: [], segments: [] }, LOOK = .13; let G = null;
+// Rolls, the way a person plays them. Two hands take turns, and one is a little weaker and later. Strokes lean on the beat, start light and build, and wander.
+// Past about 15 a second one hand after the other can't keep up, so each hand bounces its stick and the second bounce is softer and comes early.
+const bell1 = () => Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(6.2832 * Math.random()), PLAYED = {}, HELD = {};   // what each pair of hands was last doing: the beat's own, and yours on the pads
+function stroke(hands, id, t, r) {                            // r: gap, seconds between strokes. beat, 2 on a beat and 1 halfway. exact, whether the timing is the machine's to loosen
+  const F = S.rollFeel; if (!F) return [0, 1]; let m = hands[id]; if (!m || t < m.t || t - m.t > Math.max(.3, r.gap * 2.6)) m = hands[id] = { n: 0, drift: bell1() * .5, arm: bell1() * .5 };
+  m.drift = m.drift * .8 + bell1() * .6; m.arm = m.arm * .82 + bell1() * .57; const bounces = r.gap < .068, left = (bounces ? m.n >> 1 : m.n) & 1, second = bounces && m.n & 1, quick = clamp((.2 - r.gap) / .1, .35, 1);   // slow triplets are played with more care than fast ones
+  const push = 1 + F * (.06 + (r.beat === 2 ? .3 : r.beat ? .1 : 0) - (left ? .25 : 0) - (second ? .3 : 0) - .34 * Math.exp(-m.n / 2) + .12 * m.arm + .08 * bell1()) * (.7 + .3 * quick);
+  const late = F * r.gap * (.035 * m.drift + .03 * bell1() + (left ? .045 : 0) - (second ? .07 : 0)); m.n++; m.t = t; return [r.exact ? clamp(late, -.014, .014) : 0, clamp(push, .4, 1.4)];
+}
+const rolled = n => !!(n.tap && n.tap[4] & 2);
+function markRolls(list, sec, N, B) {                         // one voice's notes in a bar, in order. Three or more a 1/16 triplet apart or closer are a roll. So is anything you rolled on a pad, however slow
+  const near = (a, b) => { const g = b.ph - a.ph; return g > .2 && (g <= 2.84 || rolled(a) && rolled(b) && g * sec < .6 || !!(a.tap && a.tap[4] & 1) && g * sec < .11); };
+  for (let i = 0, j; i < list.length; i = j + 1) {
+    j = i; while (j + 1 < list.length && near(list[j], list[j + 1])) j++; const n = j - i + 1; if (n < 2 || n === 2 && !rolled(list[i]) && list[i].ph > 2.84 && list[j].ph < N - 2.84) continue;   // a roll that spills over the bar line counts on both sides
+    for (let k = i; k <= j; k++) { const x = list[k], at = ((x.ph + .3) % B) - .3; x.roll = { gap: (k < j ? list[k + 1].ph - x.ph : x.ph - list[k - 1].ph) * sec, beat: at < .3 ? 2 : Math.abs(at - B / 2) < .3 ? 1 : 0, exact: x.exact }; }
+  }
+}
+const played = (note, t, hands) => note.roll ? stroke(hands, note.id, t, note.roll) : [0, 1];
 // This event list is shared by the live transport, finished track and stem export.
 const AHEAD = 8, fromTop = n => n.early && n.time < 0 && n.time + n.early >= 0 ? 0 : n.time;   // in 1/64 notes. Nothing sounds before the recording starts, so there an early beat 1 waits for it
 function barNotes(bar) {
@@ -372,21 +396,23 @@ function barNotes(bar) {
   const notes = [], N = steps(), base = pageAt(bar) * BAR, start = barF(bar), duration = barF(bar + 1) - start;
   const lanes = S.pats[p].hits;
   for (const id in lanes) {
+    const first = notes.length;
     for (let s = 0; s < N; s++) {
       const h = lanes[id][base + s];
       if (!h) continue;
       if (!h[3]) {
-        notes.push({ id, h, time: start + duration * when(s, h[2]) / N });
+        const ph = when(s, h[2]); notes.push({ id, h, ph, exact: true, time: start + duration * ph / N });
         continue;
       }
       for (const tap of h[3]) {
         const raw = s + tap[0], third = tap[3], target = third === 3 ? when(s + 1, 0) : when(s, third);
         // A tap just ahead of the bar line belongs to beat 1 of the bar it was reaching for, so beat 1 may
         // sound a little before its bar starts. `early` is how much, and whoever plays the notes looks ahead for it.
-        const phase = clamp(raw + (target - raw) * (tap[4] ? 0 : S.padSnap), s ? 0 : -AHEAD, N - .000001);
-        notes.push({ id, h: [tap[1], tap[2]], tap, time: start + duration * phase / N, early: phase < 0 ? -duration * phase / N : 0 });
+        const phase = clamp(raw + (target - raw) * (tap[4] & 1 ? 0 : S.padSnap), s ? 0 : -AHEAD, N - .000001);
+        notes.push({ id, h: [tap[1], tap[2]], tap, ph: phase, exact: !!(tap[4] & 2) || !tap[4] && Math.abs(phase - target) < .05, time: start + duration * phase / N, early: phase < 0 ? -duration * phase / N : 0 });
       }
     }
+    if (S.rollFeel && notes.length - first > 1) markRolls(notes.slice(first).sort((a, b) => a.ph - b.ph), duration / N / speed(), N, beat());
   }
   return notes.sort((a, b) => a.time - b.time);
 }
@@ -402,7 +428,7 @@ function range(a, b, L, back, lim) {                          // back is the bar
   const n = L ? L[1] : Math.max(nbars(), recBars()), N = steps(), clockAt = f => E.T + (f - E.f0) / E.r, first = E.fresh; E.fresh = false;
   const sound = (note, t) => {
     if (note.tap && justPlayed.get(note.tap) === E.pass) return;
-    hit(G, note.id, t + Math.random() * S.human * .014, note.h[0], note.h[1], S.human);
+    const [late, push] = played(note, t, PLAYED); hit(G, note.id, t + late + Math.random() * S.human * .014, note.h[0], note.h[1], S.human, push);
     if (!S.tracks[note.id].mute) E.log.push({ t, h: [note.id], n: note.h[1] });
   };
   for (let i = Math.max(0, barAt(a)); i < n; i++) {
@@ -461,7 +487,8 @@ function halt() { padTakeLast = null; if (E.on && !E.tap) ui.pos = clamp(fileAt(
 function stop() { halt(); E.tap = E.take = false; if (ui.rec) tapsOff(); if (quiet) quiet.pause(); drawPlay(); mark(); paintPos(); }
 function jump(f, keep) { f = clamp(f, 0, endF()); if (E.on) { const count = counting() ? E.cin.n : 0; halt(); ui.pos = f; play({ at: f, keep, count }); } else { ui.pos = f; mark(); paintPos(); } }
 const restart = () => { if (E.on && !E.tap) { const count = counting() ? E.cin.n : 0; halt(); play({ at: ui.pos, keep: true, count }); } };
-const go = () => { if (FT.on) freeOff(); else if (E.on) stop(); else play({ count: ui.cinp ? ui.cin : 0 }); };
+const go = () => { if (FT.on) freeOff(); else if (E.on) stop(); else { if (ui.cinp && ui.cin) foldUp(); play({ count: ui.cinp ? ui.cin : 0 }); } };
+function foldUp() { if (ui.tab !== 'pads' || !(mine.more || ui.setup)) return; mine.more = false; ui.setup = false; drawPads(); drawHead(); }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && E.on && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 
 // ---------- worker for the heavy song maths ----------
@@ -521,7 +548,7 @@ async function adopt(o, given, pend) { F.name = undefined;                      
 const C = { id: null, can: false, lib: null, room: null, user: null, who: [], un: [], raw: null, base: null, pend: null, sent: [], clips: {}, down: false, wait: false, fail: 0, busy: null, made: {} };
 function diff(a, b) { const d = {}; let n = 0; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = a[k], y = b[k]; if (isO(x) && (isO(y) || y === undefined)) { const q = diff(x, y || {}); if (q) { d[k] = q; n++; } } else if (JSON.stringify(x) !== JSON.stringify(y)) { d[k] = y === undefined ? 0 : y; n++; } } return n ? d : null; }
 function fold(a, p) { const o = { ...a }; for (const k in p) o[k] = isO(p[k]) ? fold(isO(o[k]) ? o[k] : {}, p[k]) : p[k]; return o; }
-const META = ['name', 'bpm', 'sig', 'swing', 'swon', 'human', 'padSnap', 'fx', 'tracks', 'own', 'dups', 'names', 'rack', 'pads', 'padCols', 'roll', 'zones', 'buses'], MINE = ['id', 'share', 'loop', 'rep', 'speed'];   // MINE stays personal: what you loop and how you listen
+const META = ['name', 'bpm', 'sig', 'swing', 'swon', 'human', 'rollFeel', 'padSnap', 'fx', 'tracks', 'own', 'dups', 'names', 'rack', 'pads', 'padCols', 'roll', 'zones', 'buses'], MINE = ['id', 'share', 'loop', 'rep', 'speed'];   // MINE stays personal: what you loop and how you listen
 function toTree(s) { const t = { meta: { r: 64, song: s.song || 0, order: s.pats.map(p => p.id) }, secs: {} }; for (const k of META) t.meta[k] = s[k]; for (const [l, on] of [[s.pats, 1], [s.park, 2]]) for (const p of l) t.secs[p.id] = { r: 64, g: p.g, k: p.k, name: p.name, bars: p.bars, on, hits: p.hits }; return JSON.parse(JSON.stringify(t)); }   // on: 1 in the song, 2 set aside, 0 deleted
 function stateOf(t) {
   const o = { ...t.meta }, has = k => t.secs[k] && t.secs[k].on === 1, sec = k => ({ ...(t.secs[k].r === 64 ? t.secs[k] : finer(t.secs[k])), id: k }); for (const k of MINE) o[k] = S[k];
@@ -665,9 +692,9 @@ const RUNUP = .5;                                             // a compressor st
 async function mixdown(withSong) {
   stop(); if (hasSong() && S.speed !== 1 && speed() === 1) await retime(); const sr = ctx.sampleRate, song = hasSong(), r = song ? speed() : 1, total = endF() / r + 2.5 + ringOut(), oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, Math.ceil((total + LAG + RUNUP) * sr), sr), g = graph(oc); g.apply(true);
   if (withSong && song) { const s = oc.createBufferSource(); s.buffer = r === 1 ? audio.buf : audio.st.buf; s.connect(g.song); s.start(RUNUP); }
-  const n = nbars(), lay1 = i => {
+  const n = nbars(), hands = {}, lay1 = i => {
     for (const note of barNotes(i)) {
-      const { id, h } = note, time = fromTop(note); if (time >= 0) hit(g, id, RUNUP + time / r + Math.random() * S.human * .014, h[0], h[1], S.human);
+      const { id, h } = note, time = fromTop(note); if (time >= 0) { const [late, push] = played(note, time / r, hands); hit(g, id, RUNUP + Math.max(0, time / r + late) + Math.random() * S.human * .014, h[0], h[1], S.human, push); }
     }
   };
   // Hand over each bar half a second before it's due. Thousands of hits queued from the start made a long, busy song slow to render.
@@ -689,7 +716,7 @@ function checkRendering(signal) {
 }
 const stemRun = track => F.wet && FXR.lag(track.ins) ? RUNUP : 0;
 function prepareStemPerformance() {
-  const lanes = new Map(), counters = Object.create(null), all = [];
+  const lanes = new Map(), counters = Object.create(null), all = [], hands = {};
   const rate = ctx.sampleRate, speedRatio = speed();
   let seconds = endF() / speedRatio + 2.5 + (F.wet ? ringOut() : 0);
   const count = nbars();
@@ -701,9 +728,9 @@ function prepareStemPerformance() {
         lanes.set(id, { id, name: l.name, track: { ...S.tracks[id] }, mono: !!l.mono, notes: [] });
       }
       const track = lanes.get(id);
-      const played = strikes(id, time / speedRatio + Math.random() * S.human * .014,
-        h[0], h[1], S.human, -stemRun(track.track), counters, note => all.push({ track, note }));
-      if (!played) throw Error('Load the saved sound for “' + track.name + '” before exporting.');
+      const [late, push] = played(note, time / speedRatio, hands), done = strikes(id, Math.max(0, time / speedRatio + late) + Math.random() * S.human * .014,
+        h[0], h[1], S.human, -stemRun(track.track), counters, note => all.push({ track, note }), push);
+      if (!done) throw Error('Load the saved sound for “' + track.name + '” before exporting.');
     }
   }
   if (!all.length) throw Error('Add a drum hit to the song before exporting stems.');
@@ -972,7 +999,7 @@ function spot() { const b = clamp(E.on && !E.tap && following() ? barAt(ui.pos) 
 const pct = v => Math.round(v * 100) + '%', NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const noteOf = f => { const m = 69 + 12 * Math.log2(f / 440), n = Math.round(m), c = Math.round((m - n) * 100); return NOTE[(n % 12 + 12) % 12] + (Math.floor(n / 12) - 1) + (Math.abs(c) > 9 ? (c > 0 ? ' +' : ' −') + Math.abs(c) + '¢' : ''); };
 const semi = v => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10) + ' st';
-function fmt(p, v) { if (p === 'padSnap') return v === 0 ? 'As played' : v === 1 ? 'On grid' : pct(v) + ' on grid'; const k = p.split('.').pop(), id = p.split('.')[1], un = /^(.*\.ins\.\d+)\.(\w+)$/.exec(p); if (un) return FXR.fmt(path(un[1]).t, un[2], v); if (k === 'tune') { const hz = lane(id) && lane(id).hz; return semi(v) + (hz ? ' · ' + noteOf(hz[S.tracks[id].v] * Math.pow(2, v / 12)) : ''); } if (k === 'pan') return Math.abs(v) < .02 ? 'Centre' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100); if (k === 'tone') return Math.abs(v) < .02 ? 'Flat' : (v < 0 ? 'Darker ' : 'Brighter ') + Math.round(Math.abs(v) * 100); if (k === 'dec') return v.toFixed(2) + '×'; if (k === 'att') return v ? Math.round(swell(v) * 1000) + ' ms' : 'Instant'; if (k === 'drop') return v ? semi(v) : 'Its own';
+function fmt(p, v) { if (p === 'rollFeel') return v ? pct(v) : 'Off'; if (p === 'padSnap') return v === 0 ? 'As played' : v === 1 ? 'On grid' : pct(v) + ' on grid'; const k = p.split('.').pop(), id = p.split('.')[1], un = /^(.*\.ins\.\d+)\.(\w+)$/.exec(p); if (un) return FXR.fmt(path(un[1]).t, un[2], v); if (k === 'tune') { const hz = lane(id) && lane(id).hz; return semi(v) + (hz ? ' · ' + noteOf(hz[S.tracks[id].v] * Math.pow(2, v / 12)) : ''); } if (k === 'pan') return Math.abs(v) < .02 ? 'Centre' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100); if (k === 'tone') return Math.abs(v) < .02 ? 'Flat' : (v < 0 ? 'Darker ' : 'Brighter ') + Math.round(Math.abs(v) * 100); if (k === 'dec') return v.toFixed(2) + '×'; if (k === 'att') return v ? Math.round(swell(v) * 1000) + ' ms' : 'Instant'; if (k === 'drop') return v ? semi(v) : 'Its own';
   if (k === 'pdec') { const l = lane(id), ms = SYN.fallTime(l && !l.own ? l.src || id : '', S.tracks[id].v) * slower(v) * 1000; return Math.round(ms) + ' ms'; } if (k === 'gap') return Math.round(v * 1000) + ' ms ahead'; if (k === 'soft' || k === 'acc') return pct(v) + ' of normal'; if (k === 'swing') return v < 51 ? 'Straight' : Math.round(v) + '%' + (Math.round(v) === 67 ? ' triplet' : ''); if (k === 'speed') return pct(v) + (v === 1 ? '' : ' · ' + bpmText(Math.round(S.bpm * v * 10) / 10) + ' BPM'); return pct(v); }
 const path = p => p.split('.').reduce((o, k) => o[k], S);
 const fill = (v, a, b) => `--f:${((v - a) / (b - a) * 100).toFixed(1)}%`;
@@ -1004,7 +1031,7 @@ function drawPads() {
   drawHush(); drawFreeBar(); lean(); drawBack();
   if (ui.set !== 4) ui.set = 1; const notes = ui.set === 4, taking = !notes && R.quick && (R.on || R.wait), set = ui.setup && !notes; drawRec(); press($('pset'), ui.set); $('padset').hidden = notes; $('padset').setAttribute('aria-pressed', set); $('padset').textContent = set ? 'Done' : 'Set up'; $('padset').disabled = FT.on; $('notes').hidden = !notes; $('padcfg').hidden = !set; $('pad').classList.toggle('nt', notes); $('pad').classList.toggle('set', set);
   if (notes) { drawNotes(); return; }
-  if (set) $('padcfg').innerHTML = `<p>Drag a pad to move it. Tap its small box for its options.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${[[0, 'Off'], [24, '1/8'], [16, '1/8 triplets'], [12, '1/16'], [8, '1/16 triplets'], [6, '1/32']].map(([v, n]) => `<option value="${v}"${v === S.roll ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${slide('Pad timing', 'padSnap', 0, 1, .01)}`;
+  if (set) $('padcfg').innerHTML = `<p>Drag a pad to move it. Tap its small box for its options.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${[[0, 'Off'], [24, '1/8'], [16, '1/8 triplets'], [12, '1/16'], [8, '1/16 triplets'], [6, '1/32']].map(([v, n]) => `<option value="${v}"${v === S.roll ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${S.roll ? `<div class="sl"><span>Hold this long before it rolls</span><output>${waitText()}</output><input type="range" id="rollwait" min="100" max="1000" step="10" value="${mine.wait}" style="${fill(mine.wait, 100, 1000)}" aria-label="Hold this long before it rolls"></div>` : ''}${slide('Natural rolls', 'rollFeel', 0, 1, .02)}${slide('Pad timing', 'padSnap', 0, 1, .01)}`;
   const off = taking ? ' disabled' : ''; $('pad').style.setProperty('--pc', S.padCols); $('pad').style.setProperty('--pw', S.padCols + 2); $('pad').dataset.pc = S.padCols;
   $('pad').innerHTML = S.pads.map((id, j) => { if (taking && j === ui.takeAt) return takeHTML(); const l = id && lane(id); return l ? `<div class="pd${hushed(id) ? ' hush' : ''}" data-p="${j}"><button data-id="${id}"${off}><b>${plainName(l)}</b><small>${hushed(id) || withHit(l)}${SH.on && id === shakeId() ? ' · Shake' : ''}</small></button><button class="bx" data-box="${id}" aria-label="Options for ${l.nm}"${off}>${BOX}</button></div>` : `<button class="slot" data-p="${j}" data-slot="${j}" aria-label="Empty pad ${j + 1}. Pick a voice"${off}><b>+</b><span>Empty</span></button>`; }).join('') + (taking && ui.takeAt >= S.pads.length ? takeHTML() : set ? '' : `<button class="slot add" data-slot="${S.pads.length}" aria-label="Add a pad"${off}><b>+</b></button>`);
 }
@@ -1863,7 +1890,7 @@ seg1('zoom', v => reGrid(() => { ui.zoom = +v; })); $('tri').onclick = () => reG
 const REMAKE = ['tune', 'dec', 'att', 'drop', 'pdec', 'part'], TRY = { soft: 1, acc: 3, gap: 4, lead: 4 };
 document.addEventListener('input', e => {
   const i = e.target, p = i.dataset.p; if (i.type !== 'range') return; i.style.setProperty('--f', ((i.value - i.min) / (i.max - i.min) * 100).toFixed(1) + '%'); if (i.id === 'seek') { ui.seeking = true; ui.pos = +i.value; const b = barAt(ui.pos); $('stm').textContent = clock(ui.pos) + (b >= 0 ? ' · bar ' + (b + 1) : ' · before bar 1'); return; } if (!p) return;
-  const ks = p.split('.'), k = ks.pop(); ks.reduce((o, q) => o[q], S)[k] = +i.value; const o = i.parentNode.querySelector('output'); if (o) o.textContent = fmt(p, +i.value); if (k !== 'padSnap' && !REMAKE.includes(k) && k !== 'speed' && k !== 'size') ready().apply();
+  const ks = p.split('.'), k = ks.pop(); ks.reduce((o, q) => o[q], S)[k] = +i.value; const o = i.parentNode.querySelector('output'); if (o) o.textContent = fmt(p, +i.value); if (k !== 'padSnap' && k !== 'rollFeel' && !REMAKE.includes(k) && k !== 'speed' && k !== 'size') ready().apply();
 });
 document.addEventListener('change', e => { const i = e.target; if (i.type !== 'range') return; if (i.id === 'seek') { ui.seeking = false; jump(+i.value); return; } const k = (i.dataset.p || '').split('.').pop(); if (!k) return; if (k === 'speed') retime(); if (k === 'size') ready().apply(); if ((REMAKE.includes(k) || TRY[k] || k === 'tone' || k === 'vol' || k === 'verb') && $('d-voice').open && !(E.on)) audition(ui.lane, TRY[k] || 2); if (REMAKE.includes(k)) { if (E.on) setTimeout(() => voice(ui.lane), 0); drawGrid(); } commit(); if ($('d-voice').open && /^tracks\./.test(i.dataset.p) && !$('voice').querySelector('[data-a=putback]')) { const y = $('d-voice').scrollTop; drawVoice(); $('d-voice').scrollTop = y; } });
 $('mixl').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.parentNode.dataset.id, t = S.tracks[id]; if (b.dataset.open) { audition(id); openVoice(id); return; } const k = b.className === 'm' ? 'mute' : 'solo'; t[k] = t[k] ? 0 : 1; b.setAttribute('aria-pressed', !!t[k]); ready().apply(); commit(); drawGrid(); drawPads(); };
@@ -1877,7 +1904,7 @@ $('fx').onclick = e => {
 function drawRec() {
   const on = catching(); $('rec').setAttribute('aria-pressed', on); $('rec').textContent = on ? 'Stop recording' : 'Record…'; $('arm').className = 'ic' + (on ? ' rec' : ui.arm ? ' on' : ''); $('arm').setAttribute('aria-pressed', on || !!ui.arm); $('arm').setAttribute('aria-label', on ? 'Stop recording' : ui.arm ? 'Armed. Tap to disarm' : 'Arm recording'); $('pplay').classList.toggle('arm', !!ui.arm && !on && !E.on); $('recb').setAttribute('aria-pressed', on); $('recb').setAttribute('aria-label', on ? 'Stop recording' : 'Record');
 }
-function tapsOn() { const f = startAt(); ui.rec = true; padTakeLast = null; ui.took = new Map; ui.base = last; tab('pads'); drawRec(); if (!E.on) play({ at: f, count: ui.cin }); }
+function tapsOn() { const f = startAt(); ui.rec = true; padTakeLast = null; ui.took = new Map; ui.base = last; tab('pads'); foldUp(); drawRec(); if (!E.on) play({ at: f, count: ui.cin }); }
 function tapsOff() {
   ui.rec = false; padTakeLast = null; drawRec(); let n = 0; for (const [k, c] of ui.took || []) { const [p, id, q] = k.split('|'), P = S.pats.find(x => x.id === p), h = P && P.hits[id] && P.hits[id][q]; if (h) n += Math.min(c, h[3] ? h[3].length : 1); } if (!n || last === ui.base) return;
   if (!C.id) { const i = undo.lastIndexOf(ui.base); if (i < 0) undo = [ui.base]; else undo.length = i + 1; drawHead(); } toast(n === 1 ? '1 hit recorded.' : n + ' hits recorded.' + (C.id ? '' : ' Undo takes back all of them.'), 3400);
@@ -1906,15 +1933,15 @@ const catching = () => ui.rec || FT.on, freeAt = () => FT.hits.length ? (perform
 const freeRoom = () => Math.min(3600, (MAXP - (bare() ? 0 : S.pats.length)) * MAXL * barDur()), mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'), nhits = n => n === 1 ? '1 hit' : n + ' hits';
 const freeVoice = (k, id) => lane(id) ? id : lane(k.base[id]) ? k.base[id] : '';        // a voice that's gone since falls back to the one it was copied from
 async function freeOn() {
-  if (freeRoom() < 5) { full(); return; } if (E.on) stop(); if (R.on || R.wait) recStop(true); ui.setup = false; tab('pads');
+  if (freeRoom() < 5) { full(); return; } if (E.on) stop(); if (R.on || R.wait) recStop(true); ui.setup = false; tab('pads'); foldUp();
   if (ui.set !== 4 && !S.pads.some(Boolean)) { drawPads(); toast('Put a voice on a pad first, then start Free record.', 3600); return; }
   FT.cap = freeRoom(); FT.on = true; FT.hits = []; FT.base = {}; FT.t0 = 0; FT.take = null; drawPads(); ready(); unlock();
   try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (FT.on) FT.lock = w; else w.release(); }, () => {}); } catch (e) {}
   clearInterval(FT.tick); FT.tick = setInterval(freeRun, 100); freeRun(); freeTape();
 }
-function freeHit(id, lv, p, ms) {
+function freeHit(id, lv, p, ms, roll) {
   if (!FT.on) return; if (!FT.hits.length) FT.t0 = ms; const l = lane(id); if (!(id in FT.base)) FT.base[id] = l.src || (l.own ? '' : id);
-  FT.hits.push([Math.round(ms - FT.t0) / 1000, id, lv, p]); if (!FT.put) FT.put = setTimeout(freeSave, Math.max(2000, FT.hits.length * 2));
+  FT.hits.push([Math.round(ms - FT.t0) / 1000, id, lv, p, ...(roll ? [1] : [])]); if (!FT.put) FT.put = setTimeout(freeSave, Math.max(2000, FT.hits.length * 2));
 }
 const freeSorted = () => { const h = FT.hits.map(x => [...x]).sort((a, b) => a[0] - b[0]), z = h.length ? h[0][0] : 0; for (const x of h) x[0] = Math.round((x[0] - z) * 1000) / 1000; return h; };
 function freeSave() { clearTimeout(FT.put); FT.put = 0; const k = FT.on ? { hits: freeSorted(), base: FT.base, kept: 0 } : FT.take; if (k && k.hits.length) return store.put('kv', { id: 'free', at: Date.now(), ...k }); }
@@ -1987,8 +2014,8 @@ function drawFree() {
 function openFree() { if (!FT.take) return; if (E.on) stop(); drawFree(); if (!$('d-free').open) $('d-free').showModal(); $('d-free').scrollTop = 0; }
 function hearStop() { clearInterval(HEAR.t); HEAR.on = ''; if ($('d-free').open && FT.take) drawFree(); }
 async function hearTake(what) {
-  const was = HEAR.on; hearStop(); if (was === what) return; ready(); if (!await unlock()) return; const k = FT.take, ev = [], f = what === 'hearfit' && freeFit(), beat1 = f && 60 / f.bpm, off = f && f.firsts[f.first] / f.B;
-  k.hits.forEach(([t, id, lv, p], i) => { const v = freeVoice(k, id); if (v) ev.push([f ? Math.max(0, (f.c.at[i] + off) * beat1) : t, x => hit(G, v, x, lv, p)]); }); const end = Math.max(0, ...ev.map(e => e[0]));
+  const was = HEAR.on; hearStop(); if (was === what) return; ready(); if (!await unlock()) return; const k = FT.take, ev = [], f = what === 'hearfit' && freeFit(), beat1 = f && 60 / f.bpm, off = f && f.firsts[f.first] / f.B, hands = {}, prev = {};
+  k.hits.forEach(([t, id, lv, p], i) => { const v = freeVoice(k, id); if (!v) return; const at = f ? Math.max(0, (f.c.at[i] + off) * beat1) : t, gap = at - prev[v]; prev[v] = at; const [late, push] = k.hits[i][4] && gap > .01 && gap < .6 ? stroke(hands, v, at, { gap, beat: 0, exact: true }) : [0, 1]; ev.push([Math.max(0, at + late), x => hit(G, v, x, lv, p, 0, push)]); }); const end = Math.max(0, ...ev.map(e => e[0]));
   if (f) for (let b = 0; b * f.N / f.B * beat1 <= end + .01; b++) f.main.forEach((s, i) => { const t = (b * f.N + s) / f.B * beat1; if (t <= end + .01) ev.push([t, x => tick1(G, x, !i)]); });
   ev.sort((a, b) => a[0] - b[0]); const T = ctx.currentTime + .12; let i = 0; HEAR.on = what; const go = () => { while (i < ev.length && T + ev[i][0] < ctx.currentTime + .25) { ev[i][1](T + ev[i][0]); i++; } if (i >= ev.length && ctx.currentTime > T + end + .6) hearStop(); }; HEAR.t = setInterval(go, 50); go(); drawFree();
 }
@@ -2002,7 +2029,7 @@ function freeKeep(fit) {                                      // into the beat, 
   const N = steps(), len = L.reduce((a, x) => Math.max(a, x[0]), 0) + 1, room = MAXP - (clean ? 0 : S.pats.length), size = Math.ceil(len / 8) <= room ? 8 : MAXL, kk = clean ? 0 : newColour(), out = []; let lost = 0;
   for (let a = 0; a < len && out.length < room; a += size) out.push({ ...newPat(Math.min(size, len - a), kk), name: f ? 'Free take' : 'Loose take' });
   for (const [b, raw, h, roll] of L) {
-    const P = out[Math.floor(b / size)], id = freeVoice(k, h[1]); if (!P || !id) { lost++; continue; } const q = f ? nearest(raw, tri ? (roll ? 8 : 16) : roll ? 6 : 12) : Math.floor(raw / 4) * 12; cellAdd(P, id, b % size, q, raw, h[2], h[3], !f);
+    const P = out[Math.floor(b / size)], id = freeVoice(k, h[1]); if (!P || !id) { lost++; continue; } const q = f ? nearest(raw, tri ? (roll ? 8 : 16) : roll ? 6 : 12) : Math.floor(raw / 4) * 12, [tap] = cellAdd(P, id, b % size, q, raw, h[2], h[3], !f); if (h[4]) tap[4] = (tap[4] | 0) | 2;
   }
   S.pats = clean ? out : [...S.pats, ...out]; S.loop = null; ui.zoom = 4; ui.tri = false; if (tri) { ui.z0 = 4; ui.tri = true; ui.zoom = fits(8) ? 8 : 4; } k.kept = 1; freeSave(); hearStop(); $('d-free').close(); tab('beat'); ui.pos = Math.max(0, barF(b0)); ready().apply(); changed(b0); mark(); paintPos();
   toast((f ? `Fitted to ${plural(len)} at ${bpmText(S.bpm)} BPM.` : 'Kept just as you played it.') + (lost ? ` ${nhits(lost)} couldn’t come along.` : ' Press Play to hear it.') + ' Undo takes it back out.', 4600);
@@ -2016,7 +2043,7 @@ $('freeb').addEventListener('change', e => { if (e.target.id === 'freesig') { FT
 $('d-free').addEventListener('close', () => { hearStop(); drawPads(); });
 async function freeBack() {                                   // a take that was never kept, from last time the app was open
   const k = await store.get('kv', 'free'); if (!k || FT.on || FT.take || !Array.isArray(k.hits)) return; const base = Object.fromEntries(Object.entries(isO(k.base) ? k.base : {}).filter(([, v]) => typeof v === 'string'));
-  const hits = k.hits.filter(h => Array.isArray(h) && Number.isFinite(h[0]) && h[0] >= 0 && h[0] <= 4000 && typeof h[1] === 'string').map(h => [h[0], h[1], num(h[2], 2, 1, 4) | 0, num(h[3], 0, -24, 24) | 0]).sort((a, b) => a[0] - b[0]); if (!hits.length) return; FT.take = { hits, base, kept: k.kept ? 1 : 0 }; drawPads(); if (!k.kept) toast('You have a free take you haven’t kept. It’s waiting on Pads.', 4600);
+  const hits = k.hits.filter(h => Array.isArray(h) && Number.isFinite(h[0]) && h[0] >= 0 && h[0] <= 4000 && typeof h[1] === 'string').map(h => [h[0], h[1], num(h[2], 2, 1, 4) | 0, num(h[3], 0, -24, 24) | 0, ...(h[4] ? [1] : [])]).sort((a, b) => a[0] - b[0]); if (!hits.length) return; FT.take = { hits, base, kept: k.kept ? 1 : 0 }; drawPads(); if (!k.kept) toast('You have a free take you haven’t kept. It’s waiting on Pads.', 4600);
 }
 
 $('pad').addEventListener('click', e => {
@@ -2070,7 +2097,7 @@ function recordPad(id, level, pitch, time, batch) {
     else { raw = (raw - N) * (barF(bar + 1) - barF(bar)) / (barF(next + 1) - barF(next)); bar = next; q = 0; }
   }
   const pi = patAt(bar); if (pi < 0) return;
-  const [tap, key] = cellAdd(S.pats[pi], id, pageAt(bar), q, raw, level, pitch);
+  const [tap, key] = cellAdd(S.pats[pi], id, pageAt(bar), q, raw, level, pitch); if (batch) tap[4] = 2;
   justPlayed.set(tap, seg.pass); const took = S.pats[pi].id + '|' + id + '|' + key; ui.took.set(took, (ui.took.get(took) || 0) + 1);
   if (batch) return; commit(padTakeLast === last);
   padTakeLast = last;
@@ -2080,13 +2107,13 @@ const zone = (e, b) => { const q = b.getBoundingClientRect(), d = Math.hypot((e.
 function gridAfter(t, z) {
   let g; for (let i = E.segments.length - 1; i >= 0; i--) if (E.segments[i].clock <= t) { g = E.segments[i]; break; } if (!g) return null;
   const f = g.file + (t - g.clock) * g.rate, bar = barAt(f), at = barF(bar), d = barF(bar + 1) - at, N = steps(); if (bar < 0) return null;
-  for (let q = 0; q < N * 3; q += z) { const x = at + d * when(Math.floor(q / 3), q % 3) / N; if (x > f + .004) return t + (x - f) / g.rate; } return t + (at + d - f) / g.rate;
+  for (let q = 0; q < N * 3; q += z) { const x = at + d * when(Math.floor(q / 3), q % 3) / N; if (x > f + .004) return [t + (x - f) / g.rate, q]; } return [t + (at + d - f) / g.rate, 0];
 }
 const rolls = new Map;
-function rollOn(pid, id, lv, p) {
-  const z = S.roll, gap = () => z / 48 * quarter(), o = { t: 0, n: 0 }; rolls.set(pid, o);
-  o.t = setTimeout(() => { const t0 = ctx.currentTime; o.at = E.on && !counting() && gridAfter(t0 + .02, z) || t0 + .02; o.t = setInterval(step1, 20); step1(); }, Math.max(130, Math.min(230, gap() * 900)));
-  const step1 = () => { for (let k = 0; k < 8 && o.at < ctx.currentTime + .06; k++) { const t = o.at; hit(G, id, t, lv, p); lit(id, p); o.n++; if (FT.on) { if (!o.ms) { o.ms = performance.now(); o.ct = ctx.currentTime; } freeHit(id, lv, p, o.ms + (t - o.ct) * 1000); } else if (E.on) recordPad(id, lv, p, t + .0005, true); o.at = E.on && !counting() && gridAfter(t + .002, z) || t + gap(); } };
+function rollOn(pid, id, lv, p) {                             // held for long enough, a pad rolls until you let go. What's recorded is the plain roll, so Natural rolls can still be changed afterwards
+  const z = S.roll, gap = () => z / 48 * quarter(), o = { t: 0, n: 0 }; rolls.set(pid, o); const next = t => { const g = E.on && !counting() && gridAfter(t, z); [o.at, o.q] = g || [o.n ? o.at + gap() : t, o.n * z]; };
+  o.t = setTimeout(() => { next(ctx.currentTime + .035); o.t = setInterval(step1, 20); step1(); }, mine.wait);
+  const step1 = () => { for (let k = 0; k < 8 && o.at < ctx.currentTime + .08; k++) { const B3 = beat() * 3, at = o.q % B3, [late, push] = stroke(HELD, id, o.at, { gap: gap(), beat: at === 0 ? 2 : at * 2 === B3 ? 1 : 0, exact: true }), t = o.at + late; hit(G, id, t, lv, p, 0, push); lit(id, p); o.n++; if (FT.on) { if (!o.ms) { o.ms = performance.now(); o.ct = ctx.currentTime; } freeHit(id, lv, p, o.ms + (o.at - o.ct) * 1000, 1); } else if (E.on) recordPad(id, lv, p, o.at + .0005, true); next(o.at + .002); } };
 }
 function rollOff(pid) { const o = rolls.get(pid); if (!o) return; rolls.delete(pid); clearTimeout(o.t); clearInterval(o.t); if (o.n && ui.rec) { commit(padTakeLast === last); padTakeLast = last; } }
 for (const x of ['pointerup', 'pointercancel']) document.addEventListener(x, e => rollOff(e.pointerId)); addEventListener('blur', () => { for (const k of [...rolls.keys()]) rollOff(k); });
@@ -2148,7 +2175,7 @@ function resetBoxes() {
 }
 $('halt').onclick = stopAll; $('back').onclick = resetBoxes;
 // The small box on each pad, and the rows of buttons above them. Both choices belong to this phone, not to the beat.
-const mine = { box: true, more: false, full: false }; try { mine.box = localStorage.getItem('drums-box') !== '0'; } catch (e) {}
+const mine = { box: true, more: false, full: false, wait: 250 }; try { mine.box = localStorage.getItem('drums-box') !== '0'; mine.wait = num(+(localStorage.getItem('drums-wait') || 250), 250, 100, 1000); } catch (e) {}
 // Pads takes over the whole screen. The machine's own undo, tempo and loop buttons move into the drop-down while it's up, and go back to the top when it closes.
 function fullPads(on) {
   mine.full = on; document.body.classList.toggle('full', on); const bpm = document.querySelector('.bpm'), one = $('save').parentNode, two = $('play').parentNode;
@@ -2225,7 +2252,12 @@ $('shake').addEventListener('click', e => {
 });
 $('shake').addEventListener('input', e => { if (e.target.id !== 'shs') return; SH.sens = +e.target.value; e.target.parentNode.querySelector('output').textContent = pct(SH.sens); keepShake(); });
 $('padcfg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { S.zones = S.zones ? 0 : 1; toast(S.zones ? 'Tap the middle for loud, the edge for soft.' : 'Every tap is the same strength.'); } else S.padCols = +b.dataset.v; commit(); drawPads(); });
-$('padcfg').addEventListener('change', e => { if (e.target.id === 'rollsel') { S.roll = +e.target.value; commit(); drawPads(); } });
+const waitText = () => (mine.wait / 1000).toFixed(2) + ' s';
+function tryRoll() {                                          // a short roll on the last pad you played, to hear what the dial does
+  if (E.on || FT.on || ctx.state !== 'running') return; const id = lane(ui.nid) ? ui.nid : (rack()[0] || {}).id; if (!id) return; ready(); const z = S.roll && S.roll < 12 ? S.roll : 8, gap = z / 48 * quarter(), t0 = ctx.currentTime + .05; delete HELD[id]; for (let i = 0; i < 48 / z * 2 + 1; i++) { const at = i * z % 48, [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: at === 0 ? 2 : at === 24 ? 1 : 0, exact: true }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); }
+}
+$('padcfg').addEventListener('input', e => { if (e.target.id !== 'rollwait') return; mine.wait = +e.target.value; e.target.parentNode.querySelector('output').textContent = waitText(); try { localStorage.setItem('drums-wait', mine.wait); } catch (x) {} });
+$('padcfg').addEventListener('change', e => { if (e.target.dataset.p === 'rollFeel') tryRoll(); if (e.target.id === 'rollsel') { S.roll = +e.target.value; commit(); drawPads(); } });
 
 $('song').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, s = S.song;
