@@ -1967,7 +1967,7 @@ $('fx').onclick = e => {
 // ---------- recording ----------
 // Taps: the beat plays and what you tap is written into it. One Undo takes back the whole take.
 function drawRec() {
-  const on = catching(); $('rec').setAttribute('aria-pressed', on); $('rec').textContent = on ? 'Stop recording' : 'Record…'; $('arm').className = 'ic' + (on ? ' rec' : ui.arm ? ' on' : ''); $('arm').setAttribute('aria-pressed', on || !!ui.arm); $('arm').setAttribute('aria-label', on ? 'Stop recording' : ui.arm ? 'Armed. Tap to disarm' : 'Arm recording'); $('pplay').classList.toggle('arm', !!ui.arm && !on && !E.on); $('recb').setAttribute('aria-pressed', on); $('recb').setAttribute('aria-label', on ? 'Stop recording' : 'Record');
+  const on = catching(); $('rec').setAttribute('aria-pressed', on); $('rec').textContent = on ? 'Stop recording' : 'Record…'; $('arm').className = 'ic' + (on ? ' rec' : ui.arm ? ' on' : ''); $('arm').setAttribute('aria-pressed', on || !!ui.arm); $('arm').setAttribute('aria-label', on ? 'Stop recording' : ui.arm ? 'Armed. Tap to disarm' : 'Arm recording'); $('pplay').classList.toggle('arm', !!ui.arm && !on && !E.on); $('recb').setAttribute('aria-pressed', on); $('recb').setAttribute('aria-label', on ? 'Stop recording' : 'Record'); drawWipe();
 }
 function tapsOn() { const f = startAt(); ui.rec = true; padTakeLast = null; ui.took = new Map; ui.base = last; tab('pads'); foldUp(); drawRec(); if (!E.on) play({ at: f, count: ui.cin }); }
 function tapsOff() {
@@ -2264,6 +2264,13 @@ $('pmore').onclick = () => { mine.more = !mine.more; if (!mine.more) ui.setup = 
 $('pexit').onclick = () => tab(ui.from || 'beat');
 $('boxes').onclick = () => { mine.box = !mine.box; try { localStorage.setItem('drums-box', mine.box ? '1' : '0'); } catch (e) {} drawPads(); toast(mine.box ? 'Every pad has its options box.' : 'Every options box is off. They’re still there in Set up.', 2800); };
 $('dsave').onclick = () => save(); $('setb').onclick = openSets; $('setb2').onclick = openSets;
+// Clear all pads: every pad comes off the screen, and the voices keep their rows and hits on Beat. The first tap only asks, and it stops asking after a few seconds.
+const padsUp = () => S.pads.filter(Boolean).length;
+function drawWipe() { const b = $('wipep'); clearTimeout(drawWipe.t); delete b.dataset.sure; b.classList.remove('go'); b.textContent = 'Clear all pads'; b.hidden = ui.set === 4; b.disabled = !padsUp() || FT.on || R.on || R.wait || !!ui.rec; }
+$('wipep').onclick = () => {
+  const b = $('wipep'), n = padsUp(); if (!b.dataset.sure) { b.dataset.sure = 1; b.classList.add('go'); b.textContent = n === 1 ? 'Clear this pad?' : `Clear all ${n} pads?`; drawWipe.t = setTimeout(drawWipe, 5000); return; }
+  hushRolls(); S.pads = blank(); commit(); drawPads(); toast(n === 1 ? 'The pad is clear. Its voice is still on Beat. Undo brings the pad back.' : `All ${n} pads are clear. Their voices are still on Beat. Undo brings the pads back.`, 4200);
+};
 // Arm it, press play, and your taps are kept. It stays armed, so Stop, Reset and play again gives you another try. Tapped mid-beat, it starts or ends recording right there.
 $('arm').onclick = () => { if (FT.on) { freeOff(); return; } if (ui.rec) { ui.arm = false; tapsEnd(); drawRec(); return; } ui.arm = !ui.arm; if (ui.arm && E.on) tapsOn(); else { drawRec(); if (ui.arm) tip('arm', 'Armed. Press play and your taps are recorded.'); } };
 $('pplay').onclick = () => { if (FT.on) freeOff(); else if (E.on) stop(); else if (ui.arm) tapsOn(); else go(); };
