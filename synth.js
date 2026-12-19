@@ -60,6 +60,7 @@ function skin(out, P, f0, dec, list, drop, dropT, g = 1) {   // drum head: parti
   });
   return out;
 }
+const clamp01 = v => v < 0 ? 0 : v > 1 ? 1 : v;
 function drive(x, k) { const m = Math.tanh(k); for (let i = 0; i < x.length; i++) x[i] = Math.tanh(x[i] * k) / m; return x; }
 function dust(x, P, lp) {                                    // an old sampler: fewer samples, fewer bits, dull top
   const h = Math.max(1, Math.round(P.sr / 11500)); let m = 1e-6; for (const v of x) m = Math.max(m, Math.abs(v));
@@ -108,7 +109,46 @@ function paint(out, P, K, o = {}) {
 }
 const span = (K, P) => { let m = 17; for (; m > 0; m--) { let any = false; for (let b = 0; b < 17; b++) if ((K.e[b * 18 + m] || '0') !== '0') any = true; if (any) break; } return MOM[Math.min(17, m + 1)] * Math.max(.3, P.d) + .03; };
 
+// A roll is the same few strokes over and over, so they're painted once and laid down many times.
+const grains = (P, K, n, d, wide) => Array.from({ length: n }, () => paint(new Float32Array(Math.ceil(P.sr * Math.min(2, span(K, P) * Math.max(d, .3)))), P, K, { d, tune: (P.r() - .5) * wide }));
+const lay = (x, g, at, k) => { at = Math.floor(at); for (let i = 0, n = Math.min(g.length, x.length - at); i < n; i++) x[at + i] += g[i] * k; };
+
 const REAL = {
+  cajon: {
+    0: { p: 1.95, n: '00000001129999999', g: [0.06, 0.03], x: 'top', f: [[75],[82],[116,133],[163],[217,300],[320,409],[424,514],[599,814],[848,1108],[1228,1450]],
+      e: 'ZbYdfnrk0NL0000000zzzzzyrqiXC0000000wsyzzzqeiQB0000000uyxpknXMOB00000000twxmbaaMOD00000000hfldleWBLC00000000IXvSfXTKJ00000000000XcRYSOL000000000000HTIRJB00000000000WVMQOED0000000000gEUKQQLK0000000000XQLPSQEF000000000hnI0YOOQEB00000000BRZOXUSOID00000000TfYQXZWRKB00000000LYZNYYXQIB00000000GWRLUSTMC000000000' },
+    1: { p: 1.70, n: '00001001129999999', g: [0.06, 0.03], x: 'top', f: [[75],[79,94],[116,131],[159],[212,294],[335,413],[515,424],[650,739],[848,1077],[1482,1665]],
+      e: 'ggfilqrhLbE0000000zzzzzzzkjeRA000000yuzzzzzalTN0000000XZUIdqVLOJ00000000sqpNN0QOF000000000ijmkfbdQNK00000000syzkjgZSNK00000000mtfjifXSOF00000000DRbQOPSLHC000000000UcUSSSNHA00000000EbaGYWQPLD00000000DSVWDPNMFD00000000HebQaVUMGD00000000PZUTYYYOLH00000000JeZZYZaVOI00000000KhaXaYaUMG00000000EcVRXTVOHA00000000' },
+    2: { p: 1.11, n: '00112234749999999', g: [0.04, 0.02], x: 'top', f: [[75,60],[79,106],[150,113,129],[159,174],[299,258,273],[309,336,423],[516,599,550],[601,626,743],[875,848,902],[1670,1222,1316]],
+      e: 'YaZbcitUPL00000000ursvzukrfZK0000000jlfSMkqbg000000000ngiknwqT0F00000000dhjoa0MOHB00000000jmnnxidYPG00000000oyzzwmpdaK00000000kvsxrnadNJ00000000WisiOEGQH000000000pivmelYVPC00000000IgfbbZYUKD00000000CeijcXYKNB00000000IsbjefYUND00000000ghffcebUQC00000000hfbkkidXRE00000000LgagigbXQC00000000QYadbbWSK000000000' },
+    3: { p: 1.69, n: '01111234449999999', g: [0.04, 0.02], x: 'top', f: [[75,60],[78,106],[130,115,150],[168,154,183],[300,212,285],[307,341,327],[512,497,482],[824,739,619],[1019,863,1046],[1235,1558,1363]],
+      e: 'YYYacgrbPM00000000zwzzzudrhbJ0000000xzzzzzznhSH0000000pprsxzoNPPB0000000rqeZbbWePK00000000koxyxdoVXN00000000QcXvxxngVH00000000zzzvqoicVN00000000nzputeWSLG00000000IkemegXYMB00000000cmqnscfWRE00000000YxnpZbXTOC00000000djqplebVPF00000000pavhgjcYQH00000000gsomkleZUI00000000hlrkkleaSF00000000ZlfcidZVNA00000000' } },
+  conga: {
+    0: { p: 1.63, n: '00000001119999999', g: [0.03, 0.02], x: 'top', f: [[75],[82],[148,108],[212,182],[218],[349],[519],[696,810],[865,1000],[1379,1573]],
+      e: 'QPRRUaihZQRN000000onnqssoplfZOC00000lnmiemqTWKKJ000000yyzzzfuinfcVC00000rqtwwwyvsjgcE00000bgprutomkiZV000000jmljblmfZOJD000000eijdfgWTMKC0000000XcPjadaOIF00000000InebURSKHB00000000VYgdaVNIGD00000000hceTWRQFFB00000000XdcUWMPE0000000000jggUWNKFA000000000bYhPVKJA0000000000bcZHSDD00000000000cVS0PB000000000000' },
+    1: { p: 1.92, n: '40000001239999999', g: [0.03, 0.02], x: 'top', f: [[75],[82],[150,112],[165],[221,258],[379,324],[425,534],[676,788],[987,859],[1224,1405]],
+      e: '00000CUYUIHD000000fdgjoicidXVI000000jmlgQmoUWPKL000000truwzzupnjcZI00000ljkgoWkTKLIE000000CRhrdncYLKEC000000cjrYOTUMKE00000000HdkVXYXIEF00000000RmiSUUMGA000000000000QLJEE0000000000ReNEQOG00000000000VUSLLEB00000000000TbR0NF000000000000AYJINF000000000000UUIGPC000000000000UYLBK00000000000000PF0I0000000000000' },
+    2: { p: 1.95, n: '00000101219999999', g: [0.03, 0.02], x: 'top', f: [[75],[81,96],[146,128],[150,211],[212],[305],[522,585],[672,759],[989,870],[1673,1369]],
+      e: 'GGHHKUgmpfbCK00000rrrxzzzrriWTH00000yxzzzzxvzrmbU00000zzzzmzsiUcXYJ00000QSScubJloagbO00000WbkhcgykkbWU000000jnvrVsceTOJE000000A0IgicebVFA00000000BZUfaJOGB000000000GfWVROHGB00000000knePcXQIIC00000000YhaYXOPHG000000000flmTURPIE000000000WkZBaMHG0000000000KchGcHHE0000000000UXd0NB000000000000KVY0U0000000000000' },
+    3: { p: 1.82, n: '00000002219999999', g: [0.05, 0.02], x: 'top', f: [[75],[84],[120,135],[196,163],[300,212],[302,353],[515,453],[695],[850,987],[1407,1587]],
+      e: 'EGDLRgsnbWQ0000000mpquyzzvoWUI000000wyupqzzTeWFC000000joqvwbeKWLF0000000RQE0fXKfSIG0000000siLznhjNPPG0000000nllzUlcNTGB0000000ooiggaXPFE00000000fuiYTSWSJF00000000snoTYWTKHE00000000MgiYdZROIG00000000joEWRRPFE000000000lhhPTPNCD000000000SlfGTQIGA000000000XneLWKFD0000000000GmK0SIB000000000000bVBSA000000000000' },
+    4: { p: 1.20, n: '00000002119999999', g: [0.03, 0.02], x: 'top', f: [[75],[83],[150,113],[192,159],[224],[390,315],[568,487],[634],[888,1149],[1586,1373]],
+      e: 'cedhjqvwmQ00000000mlopswzzubE0000000jkkjhapXZ000000000zzzzzjiZaF00000000potuvuohVG00000000stwnxyuhaE00000000hrzznnmfVJ00000000WTZwpphYPC00000000TegqedZTI000000000KZksYcWSL000000000nflsYZWTK000000000SUedbbQLE000000000RVejaTSKB000000000YXiiYSOJA000000000PVUnWSPIA000000000VRUgVNP00000000000QOTYOEI00000000000' },
+    6: { p: 0.99, n: '01010002229999999', g: [0.03, 0.015], x: 'top', f: [[75,60],[106,91],[150,131],[201],[287],[316,398],[462],[669],[992],[1425]],
+      e: '000000000000000000000000000000000000000000000000000000RPQQKcMXJF00000000oruvxrkbZZKD000000vzzzuumcebOG000000ekzzxyvtjmRE000000YfgfggaYYSJ0000000FbgeWdbXUND00000000tjdlZSNOJ00000000ZbjhbbOOKG00000000KXb00MDCA000000000dbTGJQHGB000000000RkXLMOGCB000000000eVQBIFD00000000000PVOFDJ000000000000IXM000000000000000' },
+    7: { p: 1.29, n: '01000001459999999', g: [0.03, 0.015], x: 'top', f: [[75,60],[106,91],[150,131],[212,162],[264],[401,334],[516],[753],[1196],[1199]],
+      e: '00000000000000000000000000000000000000000B000000000000jouudiTeTPC0000000quzzzuskhcOK000000owzzjrdfWaIF000000duxilkheedNC000000kikpfffXVSE00000000RPRLbaUROF00000000UeVbXTPKI00000000UdYeVYHC0000000000GUNC0K0DB000000000ccRQJMEB0000000000YXT0IO000000000000cSD0FB000000000000ZKI000000000000000QG0000000000000000' } },
+  frame: {
+    0: { p: 1.05, n: '00000001119999999', g: [0.04, 0.03], x: 'top', f: [[75,60],[96],[106],[175,150],[291,256],[300,376],[547,435],[669,782],[1087,863],[1273,1508]],
+      e: 'cdbcaaK0EUWVRA0000mluwzzzyyxupjP0000rvtrkmzO0QQdbT0000sokfmeoiaaSQMA0000XbjxzcqifYXRL00000uyzjcpjhdeYTRC0000yzzmqomjheZUSB0000UzzkrlfjhcePK0000000uorohkfcWOD000000KRoxpjgeaRLC00000GUsmrjkdaPOH000000nNtjlccURLF0000000XmmkYYLKG000000000eWhUfSOGCB00000000RcfXfLNHD000000000KXSQXMJ00000000000OQLPP0000000000000' },
+    1: { p: 1.10, n: '00010001119999999', g: [0.04, 0.03], x: 'top', f: [[75,60],[94],[106],[212,150],[299,263],[300,353],[500,599],[641,847],[960,1156],[1351,1593]],
+      e: 'lmlmmlcRCH00000000rprsvyxtqlaG000000dcdbaifabZK0000000TWUOXdfaWTL0000000dflojdjfYUK0000000osvzahdbZZQB000000oyzunhihgXP0000000ecptulqicZN0000000YkwztqggbWL0000000BOTtomkaZRE0000000XSfppnhbWOF0000000dKXxifXVUOD0000000gWYoZcXOMH00000000VPelgTQPIE00000000XJUrWTPKHB00000000LKPhYMIB0000000000N0LPRDA00000000000' },
+    2: { p: 1.09, n: '01001001219999999', g: [0.03, 0.02], x: 'top', f: [[67],[75,90],[132],[175,150],[228],[386,313],[557,435],[770,628],[1015,883],[1336,1525]],
+      e: 'SSXUYVV0O000000000XZWXYbjK0K00000000QZXdlrqmmiaXE00000diinspmfZaRYXH0000qqptzsntrpdkhR0000CYzzwwjnhmkhXN0000bRnrzvsrqnigZL0000GfcvyrrpmldXQ0000000EmtmlifZUOE00000ONFkrtledWRMA00000KYEpuokdYTNI000000kc0jhmWSSFF0000000U00fegUGIFA0000000kE0fTcMHGA00000000WR0baRMCC000000000M00cOTI00000000000M00QOLC00000000000' },
+    3: { p: 0.82, n: '00030003119999999', g: [0.03, 0.02], x: 'top', f: [[75,60],[86,101],[141],[150],[228,268],[396,348],[536],[767],[1073,859],[1237,1437]],
+      e: 'RRRSTUV00000000000TWXacbUF0000000000TSVZejniVMB0000000efigVVTYTK00000000lopooTibYS00000000qvzzzehfeeM0000000srozuuqngXN0000000lqtuplhjcUE0000000PQqwnmjgbWD0000000erglqiiYXJ00000000PYpfnhdUSK00000000TbokZXRPNF00000000TdlbbSPII000000000KTZVYLLCB000000000UaSTSIGD0000000000OTRRUHE00000000000PRILL0000000000000' },
+    5: { p: 0.61, n: '11010126669999999', g: [0, 0.03], x: 'top', f: [[75,54],[91,105,76],[106,121,142],[163,185,207],[219,300,259],[326,341,301],[530,476,545],[841,637,746],[969,848,875],[1602,1467,1642]],
+      e: 'oqtrvwlkZeWdWM0000bZZbifRbzvzpbM0000HJMSabmorZYEXJ0000JMRfmS0giflbYI0000HD0IcLYgfehWXF0000VVSMgWYemjecUA0000ROPPRaZgzmmPN00000A00KYaelzpmQPB0000000S0PUgxgfQNC0000FOZMMTYgznfTQA0000RMWZagcpxeaSR00000jXSTedmioUUOOA0000MWUYZfnnqXVPPC0000UYUYZcjpnXVQQD0000YYYbbgkvpZUQQB0000RZYYaegnqVTRRE0000ZVVVVZchjSTRRB0000' } },
   kick: {
     0: { p: 1.03, n: '27545566999999999', g: [0.28, 0.022], x: 'top', f: [[58],[106,96],[117,146,139],[159,173,196],[271,216,259],[386,361,333],[488,455,544],[605,614,688]],
       e: 'yyxzyyyxxupiZI0000tsvrohaZYSPLQJ0000sotqqmmaQRQKDA0000PPNNQbaTUVLCB00000VadfSXWTUTJFB00000JLObaVWcVSMI000000ED8QXPWZRIDB000000HUWRdXZVQNH00000000ThZWNRUPLG0000000PVbdUTTPQLF0000000DSYfbaYTQMH0000000LOhcaVUSQMH0000000RUlbURSSOLH0000000ENFILLJHIEB0000000CJFCKKGFIC00000000BBC0C0000000000000A' },
@@ -141,7 +181,9 @@ const REAL = {
     6: { p: 0.91, n: '03443366569999999', g: [0.06, 0.015], x: 'top', f: [[71,64,58],[85,77,94],[124,139,144],[194,207,200],[242,233,225],[337,356,349],[487,508,588],[665,629,838],[993,1192,886],[1341,1490,1629]],
       e: '000000000000000000000000000000000000AAA986009000000000bZcecCAVOPGA000000olpsspobaXRKD00000mkbiqphfdUTNB50000mkcSRRZSaXXUEF0000jiuvzspiebXTRKA000SWOcZchheaWQG90000luhlifkfgcTNF50000bvslppkqhdYQF00000elngohlggfZPH80000htolgjmkifWSJ70000KdmUbbfgeaVOF50000HfWUXbddcXSKC000000NSHMWWYWQJD600000GJJ9CLPONG95' },
     9: { p: 0.64, n: '34232546999999999', g: [0.12, 0.018], x: 'top', f: [[70,56],[102,82],[149,142,132],[206,183,189],[229,223,213],[322,316,372],[519,505,431],[821,835,790]],
-      e: '000000000000000000FGEFECG0DD00000000QQNMKIGEIN9C000000tzzywplmnaYaFD0000nrtxzzzvrceWSB0000TXffQWfYbXUTFB0000fmxxplreheVPJD0000JKjokfdjcbUPHC0000QiXclkhdeaWKDA0000dqjhrrrthfdYRF0000ewoesurtojhbSE0000XqqkoppspokeWH0000bjkklqstqpkhVI0000ZcccehloolgaQE0000OaYOfjjmlgcWJ000009FHFSYbecaTJB00000OICBIPSSSOA' } },
+      e: '000000000000000000FGEFECG0DD00000000QQNMKIGEIN9C000000tzzywplmnaYaFD0000nrtxzzzvrceWSB0000TXffQWfYbXUTFB0000fmxxplreheVPJD0000JKjokfdjcbUPHC0000QiXclkhdeaWKDA0000dqjhrrrthfdYRF0000ewoesurtojhbSE0000XqqkoppspokeWH0000bjkklqstqpkhVI0000ZcccehloolgaQE0000OaYOfjjmlgcWJ000009FHFSYbecaTJB00000OICBIPSSSOA' },
+    12: { p: 1.25, n: '00000001129999999', g: [0.07, 0.014], x: 'top', f: [[65],[106,91],[142,109],[212],[219],[312,372],[568],[743,605],[911,1199],[1314]],
+      e: '000000000000000000000000000CD0000000A000000UJIH0000000psvzyzrrtYXH000000norvvuyxwldWC00000mryzfdgaUSOG000000zwouvpfeYVOF000000DIdYUPYVUJK0000000JqgEXNXURNA0000000PcijjZULLFB0000000PUdRZZNKHB00000000bLMXBNLIF000000000ZPWQQOEDB000000000DPSQMJIF00000000000IJJKD000000000000UH0C00000000000000W00000000000000000' } },
   rim: {
     0: { p: 2.04, n: '34445567688898999', g: [0, 0.02], x: 'hit', f: [[57,65],[91,80],[126,140,109],[194,180,200],[242,268,253],[378,422,358],[478,434,471],[770,779,713],[1086,1095,1077],[1234,1662,1347],[2028,1848,1876],[2994,3002,3123],[3505,3421,3494],[5276,6583,4842]],
       e: '00000000000000000000005D9750000000009F9CAA0C8000000000VWWWRHBKGE60000000ZedcaDTQOHE0000000jklcfdVVQMA00000008FZeNRQRLB80000000aXZkVcVWOID0000000alfhlheaPRF8000000ZdtdikfaXSNA000000NzuqljdgeYQH000000KYdihdcZWTME000000bofZabdYWSLC000000YmgaZdZXUQK9000000KNOPPVVURLE0000000GPZLOQQPKG70000000BGDAFIJHB5' },
@@ -207,7 +249,13 @@ const REAL = {
     1: { p: 1.00, n: '22346776677787889', g: [0, 0.03], x: 'hit', f: [[59,63,66,68,55],[99,79,96,90,76,86,93],[112,133,141,138,125,119,121],[162,169,153,151,195,212,209],[232,266,264,294,258,234,230],[320,382,339,402,359,369,343],[581,540,578,529,495,519,522],[809,811,804,807,813,753,844],[1198,1114,1146,1154,1118,1111,1100],[1676,1632,1594,1673,1503,1691,1635],[2285,2281,2324,2328,2321,2222,1707],[3269,3200,3207,3274,3122,3001,3212],[4292,4483,4262,4143,4057,4567,4090],[6123,6207,6058,6081,6037,6068,6279],[9588,9559,6820,6823,9571,6827,6802],[10529,10490,10766,10135,10788,10783,10573]],
       e: '000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000ILYNMNML0000000000SagVTQLF0I00000000L0GWRVONL0J0000000acbokrwtnlZS000000YZtovutzuoZV000000XMiXYYbUVOG0000000WRnpqvxvqjUK000000YWsttsusofN' },
     2: { p: 1.02, n: '12456778777787889', g: [0, 0.03], x: 'hit', f: [[69,73,60,56,64,58],[81,98,93,85,90,105,77],[107,131,110,118,144,136,113],[176,174,160,182,208,165,155],[264,240,268,218,228,299,284],[390,392,327,380,341,407,365],[584,591,578,511,458,479,528],[844,842,807,819,790,809,793],[1185,1187,1198,1155,1190,1194,1151],[1457,1655,1495,1410,1659,1638,1381],[2366,2387,2115,2311,2112,1716,1931],[3076,2947,3027,3238,3265,3017,3120],[4492,4672,4434,4583,4447,4554,4456],[6649,6625,6292,6574,6642,6470,6468],[8693,8615,8188,8909,8901,8663,8544],[11402,11258,11514,11038,11206,10956,10910]],
-      e: '000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000JOZSMNPQMI00000000TYCXVRRXUOJ0000000JOhgWYbbZTKI000000JSOVNLLLJH0G000000ZdxxwuuwvsjdVM0000eqvvqrttvrfVOH0000csxplmnpmjYOI00000arzxwvvutqcSLG' } },
+      e: '000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000JOZSMNPQMI00000000TYCXVRRXUOJ0000000JOhgWYbbZTKI000000JSOVNLLLJH0G000000ZdxxwuuwvsjdVM0000eqvvqrttvrfVOH0000csxplmnpmjYOI00000arzxwvvutqcSLG' },
+    4: { p: 0.86, n: '02121212334332429', g: [0, 0.03], x: 'hit', f: [[55,74],[106,75,91],[119,133],[187,154,172,204],[298,269,229,255],[300,362,346,377,324,394],[546,599,561,446,502,582],[752,606,833,638,771,660],[1095,932,1033,1122,864,905],[1493,1393,1563,1668,1351,1273],[2291,1971,2346,1907,2237,2045],[3004,3098,3327,2606,2717,2918],[4368,4117,4008,4615,4244,4778],[6084,5933,4997,6336,5431,4811],[7285,6815,9590,7499,9146,7921],[10434,10063,10747,9732]],
+      e: 'EGGGK00MAKQ0000000LGJHKK00Q0E000000000000FLBHBE000000000000000000000000000000BD0F0000000000000EHD0000000000000IMHOHF000000000000JHPJMII000000000JBBVQPMKICD0000000QAEaUQQQOCJ0000000GQW0VeVLP0N0000000HWQhcfZNG0V0000000ggeuoovrrne0000000bejszzzxurh0000000aVabfkhjiYR0000000gahutwzvvmc0000000MIYcgjghdWI0000000' },
+    6: { p: 0.93, n: '01011112323323229', g: [0, 0.03], x: 'hit', f: [[74,55],[75,106,90],[110,134,150],[192,168,207,154],[296,260,218,232,282],[345,300,424,398,363,330],[479,535,588,438,501,550],[828,799,768,727,704,847],[1155,1184,1118,879,909,1070],[1559,1505,1680,1626,1468,1245],[1954,1755,2213,2334,1901,2010],[2579,3209,2504,3305,2678,2407],[4442,4325,4552],[5299,5094,6773,6025,5567,6491],[7055,7460,7674,6842],[11933,10372,11580,10683]],
+      e: '000000BF000000000000000DB00000000000C00000000000000000LLMLJ0I00000000000000000000000000000D0000H000000000000UL0R0KC000000000000JSQFHD00000000000KEEW00HC0000000000IWYcRXUQ0000000000QZahneWF0000000000VXXhlVRKB000000000cgfwrswoXA00000000kikxzvvpZN00000000WnlyywztlR00000000ffnvxwzsiO00000000ZcgytnnmRF00000000' },
+    7: { p: 1.05, n: '11111122332332239', g: [0, 0.03], x: 'hit', f: [[75,53],[101,75],[130,106,150],[153,177,207,191],[300,257,282,218,242],[335,313,409,394,350,375],[529,435,503,584,547,599],[834,813,632,600,657,706],[1078,1136,1051,849,975,1107],[1632,1440,1577,1317,1515,1233],[2268,2089,2192,2379,2325,1971],[3197,3308,2818,2899,3052,3383],[4516,4784,4630,4252,4370,3693],[4851,5499,5143,6190,5333],[7326,7005,7950,8595,8249,7718],[9745,13377,13033,10615,10218,12728]],
+      e: 'EDHGJC000000000000PMPONB000000000000URQPE0000000000000OPK000000000000000LMKH00000000000000KLE0P0000000000000NB00LG000000000000UQNNLB00000000000000ARKNMGB0000000000YQNM0QEC000000000FWdJXTRNHG00000000fVk0R0F00000000000YkzrroljdZX0000000ZWlxxvnpkeb0000000Nbunslmlhgc0000000CVoingeaXYQ00000000IjfbdbcWSW0000000' } },
   clap: {
     0: { p: 1.49, n: '99999999999999999', g: [0, 0.03], x: 'top', f: [],
       e: '000000000000000000000000000000000000000000000000000000000000000000000000000EMNF00000000000MUbSYXYeG000000000TUQRaSTNHH000000000MaMllgeSOG0000000VjqXpvutcUM0000000esmYpvkubaQF000000ZejWeumpgZP0000000KqmefrkmfXP0000000EslokpkpYUJ00000000zvclwiobVK0000000SblTokiiTM00000000NkgWsljkSJ00000000McbOpghfK' },
@@ -312,6 +360,7 @@ const V = {
     return drive(x, 1.6);
   },
   snare(P, v) {
+    if (v === 10) return V.swish(P); if (v === 11) return V.buzz(P);
     if (v === 8) return dust(real('snare', 0, P), P, 5200);
     const o = [
       { f: 196, td: .075, nd: .105, hp: 1500, pk: 4800, n: .85, t: .75 },
@@ -334,6 +383,8 @@ const V = {
     if (o.loose) for (let i = 0; i < 7; i++) mix(x, noise(P, (.06 + i * .045) * P.d + .06, .012 * P.d, { t: (.03 + i * .043 + P.r() * .012) * P.d, hp: 2600 }), .42 * Math.exp(-i * .42));
     return drive(x, 1.5);
   },
+  swish(P) { const x = buf(P, .5 * P.d + .1), L = .34 * P.d, n = noise(P, L + .08, 9, { hp: 1500, lp: 9000 }), b = noise(P, L + .08, 9, { bp: 420 * P.k, q: .8 }); filt(n, P, 'pk', 3200, .7, 5); let g = 1, c = 0; for (let i = 0; i < n.length && i < x.length; i++) { const u = i / P.sr / L; if (--c < 0) { g = .7 + .6 * P.r(); c = P.sr * .002; } const e = u < 1 ? Math.pow(Math.sin(Math.PI * Math.pow(u, .62)), 1.25) : 0; x[i] = e * (n[i] * g * P.part + b[i] * .3); } return x; },
+  buzz(P) { const x = buf(P, .6 * P.d + .2), K = REAL.snare[0]; const g = grains(P, K, 4, .45, .5); let t = 0, gap = .031; for (let i = 0; t < .42 * P.d; i++) { lay(x, g[i % 4], t * P.sr, Math.pow(.86, i) * (.85 + .3 * P.r())); t += gap; gap = Math.max(.015, gap * .93) * (.95 + .1 * P.r()); } return drive(x, 1.4); },
   rim(P, v) {
     const x = buf(P, .3 * P.d + .1), k = P.k;
     if (v === 0) { ring(x, P, [[430 * k, .55, .014 * P.d], [1690 * k, 1, .020 * P.d], [2740 * k, .45, .011 * P.d]]); mix(x, noise(P, .03, .002, { bp: 3000, q: .7 }), 1); }
@@ -397,6 +448,10 @@ const V = {
     return x;
   },
   tamb(P, v) {
+    const J = REAL.tamb, K3 = REAL.frame[3];
+    if (v === 5) { const x = buf(P, .55 * P.d + .15); paint(x, P, K3, { tune: 5, d: .8, g: .9 * P.part }); paint(x, P, J[0], { t: .002, g: .62 }); return x; }   // struck on the skin with the flat of the hand
+    if (v === 8) { const x = buf(P, .85 * P.d + .2); const g = grains(P, J[6], 5, .5, .8); let t = 0, i = 0; while (t < .62 * P.d) { const u = t / (.62 * P.d); lay(x, g[i % 5], t * P.sr, (.16 + .84 * Math.pow(u, 1.5)) * (i++ % 2 ? .8 : 1)); t += .030 + P.r() * .006; } paint(x, P, J[6], { t, g: 1.15 }); return x; }   // a thumb dragged round the edge
+    if (v === 9) { const x = buf(P, .22 * P.d + .1); paint(x, P, J[6], { d: .6, tune: 1.5, g: .8 }); paint(x, P, K3, { tune: 9, d: .3, g: .3 * P.part }); return x; }
     if (v === 3) { const x = buf(P, .5 + .4 * P.d); for (let i = 0; i < 10; i++) paint(x, P, REAL.tamb[1], { t: .001 + i * .046 + P.r() * .006, g: (i % 2 ? .5 : .78) * (i === 9 ? 1.3 : 1), d: .55 }); return x; }
     const x = buf(P, [.6, .5, 1.5, .75][v] * P.d + .15), jd = [.045, .03, .16, .03][v];
     const jingle = (t, g) => { const L = []; for (let i = 0; i < 4; i++) L.push([(4700 + 8300 * P.r()) * P.k, .5 + .5 * P.r(), jd * (.5 + P.r()) * P.d]); ring(x, P, L, t, g * .3); };
@@ -486,6 +541,41 @@ const V = {
     if (v === 2) { let t = 0; for (let i = 0; i < 9; i++) { click(t, i === 8 ? 1 : .45 + .3 * (i % 2 ? .3 : 1) * (.8 + .4 * P.r()), i % 2 ? 1.05 : .98); t += .0425 + P.r() * .003; } }
     return drive(x, 1.35);
   },
+  // An udu is a clay pot with two holes. The low notes are the air inside it: 73 Hz with one hole covered, 113 with the palm held down, 137 with both open, so a hand that
+  // opens or closes a hole slides the note. The high ones are the clay: near 556 Hz at the lip of the side hole and 970 at the shoulder. Measured by Brigham Young University on a real one.
+  udu(P, v) {
+    const x = buf(P, [1.3, .95, .4, 1.5, 1.25, .6, .95, .6, .3, .55][v] * Math.max(.5, P.d) + .1), k = P.k * (.996 + .008 * P.r()), clay = P.part;
+    const air = (f, td, tg, dec, g, o = {}) => { P.bent = true; let ph = 0; const bt = .04 * P.btime; for (let i = 0; i < x.length; i++) { const t = i / P.sr, u = clamp01((t - td) / tg), z = u * u * (3 - 2 * u), w = k * f[0] * Math.pow(f[1] / f[0], z) * (1 + (o.dip === undefined ? .07 : o.dip) * Math.exp(-t / .016)) * (1 + (P.bend - 1) * Math.exp(-t / bt)); const y = Math.sin(TAU * ph) + .26 * Math.sin(TAU * 2 * ph + .6) + .1 * Math.sin(TAU * 3 * ph + 1.1); x[i] += g * y * (1 - Math.exp(-t / .0032)) * (t < td ? 1 : Math.exp(-(t - td) / (dec * P.d))) * (o.sw ? 1 + o.sw * z : 1); ph += w / P.sr; } };
+    const puff = (g, f = 420) => { mix(x, noise(P, .12, .013, { bp: f, q: .7, at: .0015 }), g); mix(x, noise(P, .03, .004, { bp: 1500, q: .6 }), g * .3); };
+    const pot = (list, g) => ring(x, P, list.map(([f, a, d]) => [f * k * (.998 + .004 * P.r()), a * (.85 + .3 * P.r()), d * P.d]), 0, g * clay), LIP = [[556, 1, .125], [1108, .5, .07], [1644, .27, .045], [2730, .1, .02]], SHOULDER = [[970, 1, .08], [1898, .45, .042], [1378, .2, .05], [3050, .12, .018]], TIP = [[1378, .8, .034], [1470, .7, .031], [1898, .5, .024], [2860, .34, .016], [4120, .18, .009]];
+    if (v === 0) { air([73, 73], .02, .01, .19, 1); puff(.5, 330); pot(LIP, .035); }
+    if (v === 1) { air([104, 137], .004, .034, .14, 1, { dip: 0 }); puff(.5); pot(LIP, .05); }
+    if (v === 2) { air([118, 113], 0, .03, .045, 1, { dip: .16 }); puff(.8, 360); pot(SHOULDER, .03); }
+    if (v === 3) { air([73, 137], .05 * P.d, .24 * P.d, .24, .9, { sw: .25 }); puff(.5, 330); pot(LIP, .035); }
+    if (v === 4) { air([70, 140], .085 * P.d, .06, .15, .85, { dip: .04, sw: .35 }); puff(.55, 340); pot(LIP, .03); }
+    if (v === 5) { air([137, 137], 0, .01, .05, .5); mix(x, noise(P, .2, .013, { bp: 1150, q: .55 }), 2.1 * clay); mix(x, noise(P, .05, .003, { hp: 2200 }), .5 * clay); pot(SHOULDER, .34); pot(LIP, .2); }
+    if (v === 6) { pot(LIP, .95); mix(x, noise(P, .03, .0022, { bp: 2600, q: .7 }), .7); air([137, 137], 0, .01, .1, .12); }
+    if (v === 7) { pot(SHOULDER, .95); mix(x, noise(P, .03, .0024, { bp: 1900, q: .7 }), .6); air([137, 137], 0, .01, .09, .16); }
+    if (v === 8) { pot(TIP, .8); mix(x, noise(P, .02, .0016, { bp: 3400, q: .7 }), .8); air([137, 137], 0, .01, .04, .07); }
+    if (v === 9) { const L = .3 * P.d, n = noise(P, L + .1, 9, { hp: 700, lp: 4200 }), a = noise(P, L + .1, 9, { bp: 970 * k, q: 5 }), b = noise(P, L + .1, 9, { bp: 137 * k, q: 7 }); let g = 1, c = 0; for (let i = 0; i < n.length && i < x.length; i++) { const u = i / P.sr / L; if (--c < 0) { g = .55 + .9 * P.r(); c = P.sr * .0035; } const e = u < 1 ? Math.pow(Math.sin(Math.PI * Math.pow(u, .7)), 1.4) : 0; x[i] += e * (n[i] * g * .5 + a[i] * 1.6 * clay + b[i] * 1.4); } }
+    return drive(x, v < 5 ? 1.7 : 1.15);
+  },
+  cajon(P, v) {                                              // the plain strokes are measured. These are made out of them
+    const K = REAL.cajon, x = buf(P, [0, 0, 0, 0, .5, .25, .45, .9][v] * P.d + .12);
+    if (v === 4) { paint(x, P, K[3]); let e = noise(P, .42 * P.d, .052 * P.d, { t: .003, hp: 1900, at: .002 }); filt(e, P, 'pk', 4200, .8, 5); mix(x, e, .42 * P.part); }
+    if (v === 5) { paint(x, P, K[2], { tune: 3, d: .45, g: 1 }); filt(x, P, 'hp', 170); }
+    if (v === 6) { let t = 0; [.5, .62, .78, 1].forEach((g, i) => { paint(x, P, K[2], { t: i ? t : 0, tune: [5, 3.5, 2, 0][i], d: .45, g }); t += .052 + P.r() * .004; }); filt(x, P, 'hp', 150); }
+    if (v === 7) { paint(x, P, K[1], { d: .7, g: .7 }); P.bent = true; let ph = 0; for (let i = 0; i < x.length; i++) { const t = i / P.sr, u = clamp01((t - .03) / (.2 * P.d)), f = 78 * P.k * Math.pow(1.75, u * u * (3 - 2 * u)) * (1 + (P.bend - 1) * Math.exp(-t / (.04 * P.btime))); x[i] += .62 * (Math.sin(TAU * ph) + .16 * Math.sin(TAU * 2 * ph)) * (1 - Math.exp(-t / .004)) * Math.exp(-Math.max(0, t - .05) / (.12 * P.d)); ph += f / P.sr; } }
+    return drive(x, 1.3);
+  },
+  conga(P, v) { return V.hand(P, 1); },
+  frame(P, v) {                                              // a hand drum on a hoop, as for a bodhran
+    const K = REAL.frame, x = buf(P, [0, 0, 0, 0, .25, 0, .6, .55][v] * P.d + .15), k = P.k;
+    if (v === 4) { ring(x, P, [[612 * k, .5, .02 * P.d], [1180 * k, 1, .017 * P.d], [1930 * k, .7, .012 * P.d], [3240 * k, .4, .007 * P.d]]); mix(x, noise(P, .02, .0014, { bp: 2800, q: .7 }), .7); paint(x, P, K[3], { g: .18, d: .6 }); }
+    if (v === 6) [0, .078, .156].forEach((t, i) => paint(x, P, K[i === 1 ? 3 : 1], { t: t ? t + P.r() * .003 : 0, tune: i === 1 ? -5 : 0, d: i === 2 ? 1 : .6, g: [.8, .5, 1][i] }));
+    if (v === 7) { let t = 0; for (let i = 0; i < 6; i++) { paint(x, P, K[3], { t, tune: -4 + i * .5, d: .5, g: .35 + .65 * Math.pow(i / 5, 1.3) }); t += .044 + P.r() * .004; } }
+    return drive(x, 1.25);
+  },
   laser(P, v) {
     const [f0, f1, tp, dec] = [[110, 3400, .042, .085], [38, 900, .16, .28], [2600, 120, .16, .13], [880, 1800, .012, .04]][v], x = buf(P, dec * P.d * 7 + .03);
     sweep(x, P, { f0: f0 * P.k, f1: f1 * P.k, tp: tp * P.d, dec: dec * P.d, at: .0012 });
@@ -499,9 +589,9 @@ const BASE = [
   { id: 'kick', name: 'Kick 1', vars: ['Studio', 'Punch', 'Deep', 'Felt', 'Boom', 'Tight', 'Club', 'Dusty', 'Distorted'], vol: .9, pan: 0, verb: .04, lvl: 1, takes: 3, ref: 2, hz: [59, 62, 55, 67, 38, 74, 49, 59, 46] },
   { id: 'kick2', name: 'Kick 2', syn: 'kick', def: 2, vars: ['Studio', 'Punch', 'Deep', 'Felt', 'Boom', 'Tight', 'Club', 'Dusty', 'Distorted'], vol: .9, pan: 0, verb: .04, lvl: 1, takes: 3, ref: 2, hz: [59, 62, 55, 67, 38, 74, 49, 59, 46] },
   { id: 'funeral', name: 'Funeral', vars: ['Muffled', 'Long boom', 'Field', 'Timpani'], vol: .85, pan: 0, verb: .35, lvl: 1, takes: 2, hz: [62, 45, 91, 90] },
-  { id: 'snare', name: 'Snare 1', vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217] },
-  { id: 'snare2', name: 'Snare 2', syn: 'snare', def: 1, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217] },
-  { id: 'snare3', name: 'Snare 3', syn: 'snare', def: 3, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217] },
+  { id: 'snare', name: 'Snare 1', vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217, 205, 231, 219] },
+  { id: 'snare2', name: 'Snare 2', syn: 'snare', def: 1, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217, 205, 231, 219] },
+  { id: 'snare3', name: 'Snare 3', syn: 'snare', def: 3, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217, 205, 231, 219] },
   { id: 'rim', name: 'Side stick', vars: ['Cross-stick', 'Rimshot', 'Sticks'], vol: .7, pan: .1, verb: .14, lvl: .6, takes: 3 },
   { id: 'chat', name: 'Closed hat', vars: HATS, vol: .6, pan: .18, verb: .05, lvl: .6, takes: 4, ref: 3 },
   { id: 'ohat', name: 'Open hat', vars: HATS, vol: .55, pan: .18, verb: .08, lvl: .45, takes: 2 },
@@ -509,7 +599,7 @@ const BASE = [
   { id: 'crash', name: 'Crash', vars: ['Bright', 'Dark', 'Splash', 'China'], vol: .6, pan: -.25, verb: .18, lvl: .6, st: 1 },
   { id: 'ride', name: 'Ride', vars: ['Ping', 'Bell', 'Wash'], vol: .55, pan: -.3, verb: .1, lvl: .5, takes: 2, st: 1 },
   { id: 'maracas', pre: .006, name: 'Maracas', vars: ['Maraca', 'Egg shaker', 'Cabasa', 'Double'], vol: .6, pan: -.35, verb: .08, lvl: .4, takes: 3, ref: 2 },
-  { id: 'tamb', name: 'Tambourine', vars: ['Hit', 'Shake', 'Ring', 'Roll'], vol: .6, pan: .35, verb: .14, lvl: .45, takes: 3, st: 1 },
+  { id: 'tamb', name: 'Tambourine', vars: ['Hit', 'Shake', 'Ring', 'Roll', 'Shake back', 'On the skin', 'Muted', 'Brass', 'Thumb roll', 'Finger tap'], vol: .6, pan: .35, verb: .14, lvl: .45, takes: 3, st: 1 },
   { id: 'cowbell', name: 'Cowbell', vars: ['Classic', 'Big', 'Small', 'Muted'], vol: .55, pan: .25, verb: .1, lvl: .5, takes: 2, hz: [694, 454, 980, 487] },
   { id: 'block', name: 'Wood block', vars: ['High', 'Low', 'Temple', 'Claves', 'Log drum'], vol: .65, pan: -.2, verb: .16, lvl: .6, takes: 3, hz: [1331, 813, 632, 2350, 232] },
   { id: 'clap', pre: .008, name: 'Claps', vars: ['Studio', 'Analog', 'Crowd', 'Tight'], vol: .7, pan: 0, verb: .2, lvl: .7, takes: 2, st: 1 },
@@ -521,6 +611,10 @@ const BASE = [
   { id: 'htom', name: 'High tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .75, pan: .22, verb: .14, lvl: .85, takes: 3, ref: 2, hz: [164, 233, 192, 158] },
   { id: 'ltom', name: 'Low tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .8, pan: -.22, verb: .14, lvl: .9, takes: 3, ref: 2, hz: [98, 110, 91, 90] },
   { id: 'hand', name: 'Hand drum', vars: ['Conga', 'Slap', 'Muted', 'Bongo', 'Cajon'], vol: .7, pan: .15, verb: .12, lvl: .75, takes: 3, ref: 2, hz: [216, 335, 226, 464, 80] },
+  { id: 'udu', name: 'Udu', vars: ['Low', 'Open', 'Palm', 'Bend up', 'Bloop', 'Slap', 'Rim', 'Shoulder', 'Fingertip', 'Rub'], vol: .8, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 2, hz: [73, 137, 113, 137, 140, 137, 556, 970, 1424, 0] },
+  { id: 'cajon', name: 'Cajon', vars: ['Bass', 'Full', 'Edge', 'Slap', 'Wires', 'Finger tap', 'Finger roll', 'Heel slide'], vol: .78, pan: 0, verb: .12, lvl: .85, takes: 3, ref: 2, hz: [82, 80, 0, 0, 0, 0, 0, 136] },
+  { id: 'conga', name: 'Conga', vars: ['Quinto', 'Conga', 'Tumba', 'Bass', 'Muted', 'Slap', 'High bongo', 'Low bongo'], vol: .72, pan: 0, verb: .12, lvl: .75, takes: 3, ref: 2, hz: [215, 164, 138, 83, 0, 335, 461, 265] },
+  { id: 'frame', name: 'Frame drum', vars: ['Low', 'Low, muted', 'High', 'High, muted', 'Rim', 'Hand brush', 'Triplet', 'Finger roll'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 3, ref: 2, hz: [94, 94, 226, 226, 0, 0, 94, 0] },
   { id: 'bell', name: 'Bell', vars: ['Triangle', 'Finger cymbal', 'Tolling bell', 'Chime'], vol: .5, pan: -.12, verb: .3, lvl: .45, hz: [4019, 3171, 220, 1046] },
   { id: 'laser', name: 'Laser', vars: ['Pew', 'Drop', 'Rise', 'Blip'], vol: .5, pan: 0, verb: .15, lvl: .55 }
 ];
@@ -529,18 +623,18 @@ const BASE = [
 const PAIR = { funeral: 1, rim: 1, chat: 3, ohat: 4, phat: 2, crash: 1, ride: 1, maracas: 1, tamb: 1, cowbell: 1, block: 1, clap: 2, snap: 1, stomp: 1, spoons: 1, wash: 1, bones: 1, htom: 2, ltom: 3, hand: 3, bell: 2, laser: 1 };
 const LANES = BASE.flatMap(l => PAIR[l.id] === undefined ? [l] : [{ ...l, name: l.name + ' 1' }, { ...l, id: l.id + '2', name: l.name + ' 2', syn: l.id, def: PAIR[l.id], pan: -l.pan }]);
 
-const WARM = { kick: 2.8, funeral: 1.9, snare: 2.6, htom: 2, ltom: 2.1, hand: 1.4, stomp: 2.4 };   // a little push, as a desk would give it
+const WARM = { kick: 2.8, funeral: 1.9, snare: 2.6, htom: 2, ltom: 2.1, hand: 1.4, stomp: 2.4, cajon: 1.3, conga: 1.3, frame: 1.2 };   // a little push, as a desk would give it
 const real = (kind, v, P) => { const K = REAL[kind][v], x = paint(new Float32Array(Math.ceil(P.sr * Math.min(8, span(K, P)))), P, K); if (!WARM[kind]) return x; let p = 1e-6; for (const q of x) p = Math.max(p, Math.abs(q)); for (let i = 0; i < x.length; i++) x[i] /= p; return drive(x, WARM[kind]); };
 // What the extra dial turns, by instrument. Voices that aren't listed get Snap: more or less of the first few thousandths of a second.
-const EVEN = { maracas3: .57, stomp2: .78 };
-const PART = { kick: 'Beater', funeral: 'Mallet', snare: 'Wires', rim: 'Stick', chat: 'Stick', ohat: 'Stick', phat: 'Chick', crash: 'Stick', ride: 'Stick', tamb: 'Smack', cowbell: 'Stick', block: 'Stick', htom: 'Stick', ltom: 'Stick', hand: 'Slap', stomp: 'Heel', bell: 'Striker' };
-const OWNPART = { kick: 1, snare: 1, htom: 1, ltom: 1, tamb: 1, stomp: 1 };      // these turn it inside the sound even when it isn't painted
+const EVEN = { maracas3: .57, stomp2: .78, udu0: 0.86, udu1: 0.75, udu2: 1.05, udu3: 0.71, udu4: 0.66, udu5: 0.66, udu6: 0.33, udu7: 0.27, udu8: 0.29, udu9: 0.29, cajon4: 0.69, cajon5: 0.45, cajon6: 0.48, cajon7: 0.88, conga5: 0.94, frame4: 0.50, frame6: 0.52, frame7: 0.50, tamb5: 1.43, tamb8: 1.08, tamb9: 0.85, snare10: 0.60, snare11: 0.39 };
+const PART = { kick: 'Beater', funeral: 'Mallet', snare: 'Wires', rim: 'Stick', chat: 'Stick', ohat: 'Stick', phat: 'Chick', crash: 'Stick', ride: 'Stick', tamb: 'Smack', cowbell: 'Stick', block: 'Stick', htom: 'Stick', ltom: 'Stick', hand: 'Slap', udu: 'Clay', cajon: 'Slap', conga: 'Slap', frame: 'Slap', stomp: 'Heel', bell: 'Striker' };
+const OWNPART = { kick: 1, snare: 1, htom: 1, ltom: 1, tamb: 1, stomp: 1, udu: 1, cajon: 1, frame: 1 };      // these turn it inside the sound even when it isn't painted
 // What Tone does, by instrument: [darkest: a low-pass at this many Hz, brightest: the kind of lift, where, and how many dB]. A kick gets brighter at the beater, a cymbal up in the air.
 const TONE = { kick: [170, 'peaking', 3300, 15], funeral: [120, 'peaking', 1500, 14], snare: [1100, 'highshelf', 3600, 10], rim: [900, 'highshelf', 3000, 10], chat: [3800, 'highshelf', 8500, 10], ohat: [3200, 'highshelf', 8500, 10], phat: [2200, 'highshelf', 7000, 10], crash: [1700, 'highshelf', 6500, 10], ride: [1900, 'highshelf', 6000, 10],
   maracas: [3600, 'highshelf', 8000, 10], tamb: [3600, 'highshelf', 9000, 9], cowbell: [750, 'highshelf', 2600, 10], block: [700, 'highshelf', 2800, 11], clap: [1000, 'highshelf', 3200, 10], snap: [1300, 'highshelf', 3600, 10], stomp: [130, 'peaking', 1900, 15], spoons: [1900, 'highshelf', 5500, 9], wash: [2300, 'highshelf', 6000, 9], bones: [1300, 'highshelf', 3200, 10],
-  htom: [260, 'peaking', 3200, 14], ltom: [170, 'peaking', 2800, 14], hand: [380, 'peaking', 2800, 13], bell: [2000, 'highshelf', 6500, 9] };
+  htom: [260, 'peaking', 3200, 14], ltom: [170, 'peaking', 2800, 14], hand: [380, 'peaking', 2800, 13], udu: [240, 'peaking', 2300, 13], cajon: [260, 'peaking', 3000, 13], conga: [380, 'peaking', 2800, 13], frame: [240, 'peaking', 2600, 13], bell: [2000, 'highshelf', 6500, 9] };
 // How a hit's strength colours it, by instrument: a real drum is duller when it's tapped and sharper when it's struck. [from this many Hz up, dB for a soft hit, dB for an accent]
-const TOUCH = { kick: [1500, -9, 3], funeral: [400, -7, 3], snare: [2500, -7, 2.5], rim: [2500, -6, 2], chat: [5000, -6, 2], ohat: [4500, -6, 2], phat: [4000, -5, 2], crash: [2600, -9, 3], ride: [3500, -6, 2.5], maracas: [5000, -5, 2], tamb: [5500, -5, 2], cowbell: [1600, -8, 3], block: [2200, -7, 2.5], clap: [2500, -5, 2], snap: [2500, -5, 2], stomp: [500, -7, 3], spoons: [3500, -6, 2], wash: [4000, -5, 2], bones: [2200, -6, 2], htom: [1200, -9, 3], ltom: [900, -9, 3], hand: [1000, -8, 3], bell: [3500, -8, 3] };
+const TOUCH = { kick: [1500, -9, 3], funeral: [400, -7, 3], snare: [2500, -7, 2.5], rim: [2500, -6, 2], chat: [5000, -6, 2], ohat: [4500, -6, 2], phat: [4000, -5, 2], crash: [2600, -9, 3], ride: [3500, -6, 2.5], maracas: [5000, -5, 2], tamb: [5500, -5, 2], cowbell: [1600, -8, 3], block: [2200, -7, 2.5], clap: [2500, -5, 2], snap: [2500, -5, 2], stomp: [500, -7, 3], spoons: [3500, -6, 2], wash: [4000, -5, 2], bones: [2200, -6, 2], htom: [1200, -9, 3], ltom: [900, -9, 3], hand: [1000, -8, 3], udu: [700, -8, 3.5], cajon: [900, -8, 3], conga: [1000, -8, 3], frame: [800, -8, 3], bell: [3500, -8, 3] };
 const PLAIN = { kick: [4, 6, 8], snare: [2, 7], chat: [2], ohat: [2], clap: [1], htom: [3], ltom: [3] };   // the drum-machine versions, which play every hit the same colour
 // Reads the sound faster at the start, so the whole of it begins high and falls. For voices with no drumhead of their own to bend.
 function warped(x, sr, st, tau) {

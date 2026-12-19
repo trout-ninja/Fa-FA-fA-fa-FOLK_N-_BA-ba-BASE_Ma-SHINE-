@@ -249,6 +249,10 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 #pad .slot{font-size:16px}
 .tall[aria-pressed=true] small{color:#4b321b}.meter{position:relative;height:26px;border-radius:7px;background:#130b06;overflow:hidden}.meter i{display:block;height:100%;width:0;background:linear-gradient(90deg,#a96f3f,#efc878)}.meter b{position:absolute;top:0;bottom:0;width:3px;background:var(--sky)}
 @media(max-width:350px){#pbar{gap:4px}#pbar .ic{width:40px}#halt,#back{font-size:17px}#halt{gap:5px;padding:0 3px}#halt i{width:11px;height:11px}#back small{font-size:12px}#pexit{width:28px}#dopt button{padding:0 5px;font-size:15px}}
+/* pad sets: the list, and one laid out to try */
+.sets{display:grid;gap:8px}@media(min-width:560px){.sets{grid-template-columns:1fr 1fr}}.try{display:grid;grid-template-columns:1fr 1fr;gap:8px}.try button{min-height:62px;font-size:20px;line-height:1.1;background:url(grain.webp) 0 0/300px,linear-gradient(#74502d,#553819);border:1px solid #1b0f07;border-radius:8px;box-shadow:inset 0 1px 0 #ffdfa840,inset 0 -4px 0 #0005,0 2px 3px #0008;text-shadow:0 1px 2px #000;touch-action:manipulation;-webkit-user-select:none;user-select:none}.try button.lit{background:linear-gradient(#ffdc8c,#d89f3f);color:#2b1a00;text-shadow:none}
+#pad.many:not(.nobx) .pd>[data-id]{justify-content:flex-end!important;padding-bottom:10px!important;font-size:22px}#pad.many .pd>[data-id] small{font-size:15px}#pad.many .bx{top:4px;right:4px;height:30px}
+#nopads:not([hidden]){display:flex;align-items:center;gap:10px;background:#e8d7ad;color:#2a180c;border-radius:9px;padding:8px 8px 8px 13px}#nopads p{margin:0;color:inherit;line-height:1.25}#nopads button{flex:none}details.card>.r>span.x{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
 /* how new hits land, in a voice's window */
 .hits{display:grid;gap:5px}.hits>span{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}.hits .seg button,details .seg [data-mk]{padding:0 4px}details .seg{margin:0 14px 12px}details .sls{margin:0 14px 12px}
 @media(max-height:480px) and (min-width:560px){#pbar button{min-height:40px}}
@@ -288,8 +292,8 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
   </section>
   <section id="p-pads" class="page" hidden><div class="in">
     <div class="r" id="pbar"><button class="ic" id="pplay" aria-label="Play"><svg viewBox="0 0 24 24" aria-hidden="true"><path id="ppi" d="M7 3.500v17l14-8.500z"/></svg></button><button id="halt"><i aria-hidden="true"></i>Stop</button><button class="ic" id="arm" aria-pressed="false" aria-label="Arm recording"><i></i></button><button id="back" disabled>Reset</button><button class="ic" id="pmore" aria-expanded="false" aria-label="Show the other buttons"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9.500 12 16.500 19 9.500" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button id="pexit" aria-label="Close the pads"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/></svg></button></div>
-    <div id="pdrop" hidden><div class="r" id="dtop"></div><div class="r" id="ptabs"><button id="rec" aria-pressed="false">Record…</button><div class="seg x" id="pset" aria-label="Pads"><button data-v="1">Pads</button><button data-v="4">Notes</button></div><button id="padset" aria-pressed="false">Set up</button></div><div class="r" id="dopt"><button id="dsave">Save</button><button id="boxes" class="x" aria-pressed="true">Pad options: on</button><button id="shakeb" class="x" aria-pressed="false" aria-haspopup="dialog">Shake: off</button></div></div>
-    <div id="pinfo"><div id="hush" hidden></div><div id="free" hidden></div><div id="padcfg" hidden></div><div id="notes" hidden></div></div>
+    <div id="pdrop" hidden><div class="r" id="dtop"></div><div class="r" id="ptabs"><button id="rec" aria-pressed="false">Record…</button><div class="seg x" id="pset" aria-label="Pads"><button data-v="1">Pads</button><button data-v="4">Notes</button></div><button id="padset" aria-pressed="false">Set up</button></div><button id="setb" aria-haspopup="dialog">Pad sets</button><div class="r" id="dopt"><button id="dsave">Save</button><button id="boxes" class="x" aria-pressed="true">Pad options: on</button><button id="shakeb" class="x" aria-pressed="false" aria-haspopup="dialog">Shake: off</button></div></div>
+    <div id="pinfo"><div id="nopads" hidden><p class="x">Fill them one at a time, or all at once.</p><button class="go" id="setb2">Pad sets</button></div><div id="hush" hidden></div><div id="free" hidden></div><div id="padcfg" hidden></div><div id="notes" hidden></div></div>
     <div id="pad"></div>
   </div></section>
   <section id="p-mix" class="page" hidden><div class="in">
@@ -308,6 +312,7 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 <dialog id="d-start"><div class="sh" id="startb"></div></dialog>
 <dialog id="d-own"><div class="sh" id="ownb"></div></dialog>
 <dialog id="d-pick"><div class="sh" id="pickb"></div></dialog>
+<dialog id="d-sets"><div class="sh" id="setsb"></div></dialog>
 <dialog id="d-pat"><div class="sh" id="pat"></div></dialog>
 <dialog id="d-new"><div class="sh" id="newb"></div></dialog>
 <dialog id="d-fin"><div class="sh" id="finb"></div></dialog>
