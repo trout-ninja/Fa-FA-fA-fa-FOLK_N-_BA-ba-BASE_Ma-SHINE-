@@ -65,6 +65,7 @@ function chain(c) {
       if (s !== sig) { drop(); units = L.map(x => make(c, x.t)); let n = I; for (const u of units) { n.connect(u.in); n = u.out; } n.connect(O); sig = s; now = true; }
       const put = (p, v) => now ? (p.value = v) : p.setTargetAtTime(v, c.currentTime, .015); units.forEach((u, i) => u.set(L[i], put, quarter));
     },
+    flush() { drop(); I.connect(O); sig = ''; },              // forget what's still echoing. The next set() builds them again
     kill() { drop(); O.disconnect(); }
   };
 }
