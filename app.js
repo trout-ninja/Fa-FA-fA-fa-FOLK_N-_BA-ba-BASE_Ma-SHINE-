@@ -113,18 +113,18 @@ function cleanHit(h) {
   const taps = Array.isArray(h[3]) && h[3].filter(t => Array.isArray(t) && Number.isFinite(t[0]));
   if (taps && taps.length) {
     hit[2] = hit[2] || 0;
-    hit[3] = taps.map(t => [num(t[0], 0, -32, 32), num(t[1], hit[0], 1, 4) | 0, num(t[2], hit[1], -24, 24) | 0, num(t[3], hit[2], 0, 3) | 0]);
+    hit[3] = taps.map(t => [num(t[0], 0, -32, 32), num(t[1], hit[0], 1, 4) | 0, num(t[2], hit[1], -24, 24) | 0, num(t[3], hit[2], 0, 3) | 0, ...(t[4] ? [1] : [])]);   // a last 1 means loose: Pad timing leaves it alone
   }
   return hit;
 }
 function editCell(hit, level, pitch, third) {
   if (!hit || !hit[3] || (hit[2] | 0) !== third) return mk(level, pitch, third);
-  return [level, pitch, third, hit[3].map(t => [t[0], level, pitch, t[3]])];
+  return [level, pitch, third, hit[3].map(t => [t[0], level, pitch, ...t.slice(3)])];
 }
 function shiftCell(hit, third) {
   if (!hit[3]) return mk(hit[0], hit[1], third);
   const delta = third - (hit[2] | 0);
-  return [hit[0], hit[1], third, hit[3].map(t => [t[0] + delta / 3, t[1], t[2], clamp(t[3] + delta, 0, 3)])];
+  return [hit[0], hit[1], third, hit[3].map(t => [t[0] + delta / 3, t[1], t[2], clamp(t[3] + delta, 0, 3), ...t.slice(4)])];
 }
 const OKID = /^[a-z0-9][\w-]{0,39}$/i;
 function cleanPat(q, i, list = BASE) {
@@ -357,6 +357,7 @@ function loopBars() { const i = S.loop ? S.pats.findIndex(p => p.id === S.loop) 
 let justPlayed = new WeakMap(), padTakeLast = null;
 const E = { on: false, log: [], segments: [] }, LOOK = .13; let G = null;
 // This event list is shared by the live transport, finished track and stem export.
+const AHEAD = 8, fromTop = n => n.early && n.time < 0 && n.time + n.early >= 0 ? 0 : n.time;   // in 1/64 notes. Nothing sounds before the recording starts, so there an early beat 1 waits for it
 function barNotes(bar) {
   const p = patAt(bar);
   if (p < 0) return [];
@@ -372,10 +373,10 @@ function barNotes(bar) {
       }
       for (const tap of h[3]) {
         const raw = s + tap[0], third = tap[3], target = third === 3 ? when(s + 1, 0) : when(s, third);
-        // A take just before the bar line can quantize to the closing edge. Keep
-        // it in the transport's half-open bar range, also when the section loops.
-        const phase = clamp(raw + (target - raw) * S.padSnap, 0, N - .000001);
-        notes.push({ id, h: [tap[1], tap[2]], tap, time: start + duration * phase / N });
+        // A tap just ahead of the bar line belongs to beat 1 of the bar it was reaching for, so beat 1 may
+        // sound a little before its bar starts. `early` is how much, and whoever plays the notes looks ahead for it.
+        const phase = clamp(raw + (target - raw) * (tap[4] ? 0 : S.padSnap), s ? 0 : -AHEAD, N - .000001);
+        notes.push({ id, h: [tap[1], tap[2]], tap, time: start + duration * phase / N, early: phase < 0 ? -duration * phase / N : 0 });
       }
     }
   }
@@ -389,30 +390,34 @@ function seg(T, f) { // start the song file at file time f, at clock time T
   if (hasSong() && f < audio.buf.duration - .01) { const s = ctx.createBufferSource(), g = ctx.createGain(); s.buffer = E.r === 1 ? audio.buf : audio.st.buf; s.connect(g); g.connect(G.song); s.start(T, f / E.r); E.src = s; E.srcg = g; }
 }
 const fileAt = t => E.f0 + (t - E.T) * E.r;
-function range(a, b) {
-  const n = Math.max(nbars(), recBars()), N = steps(), clockAt = f => E.T + (f - E.f0) / E.r;
+function range(a, b, L, back, lim) {                          // back is the bar that comes round again at lim, or -1
+  const n = L ? L[1] : Math.max(nbars(), recBars()), N = steps(), clockAt = f => E.T + (f - E.f0) / E.r, first = E.fresh; E.fresh = false;
+  const sound = (note, t) => {
+    if (note.tap && justPlayed.get(note.tap) === E.pass) return;
+    hit(G, note.id, t + Math.random() * S.human * .014, note.h[0], note.h[1], S.human);
+    if (!S.tracks[note.id].mute) E.log.push({ t, h: [note.id], n: note.h[1] });
+  };
   for (let i = Math.max(0, barAt(a)); i < n; i++) {
     const start = barF(i), duration = barF(i + 1) - start;
-    if (start >= b) break;
+    if (start - duration * AHEAD / N >= b) break;
     for (const note of barNotes(i)) {
-      if (note.time < a || note.time >= b) continue;
-      const t = clockAt(note.time);
-      if (note.tap && justPlayed.get(note.tap) === E.pass) continue;
-      hit(G, note.id, t + Math.random() * S.human * .014, note.h[0], note.h[1], S.human);
-      if (!S.tracks[note.id].mute) E.log.push({ t, h: [note.id], n: note.h[1] });
+      const time = first && note.early && note.time < a && start >= a - .003 ? a : note.time;   // starting right on this bar: its early beat 1 comes in with Play
+      if (time >= a && time < b) sound(note, clockAt(time));
     }
     if (ui.click) for (const s of beats()) {
       const f = start + duration * when(s, 0) / N;
       if (f >= a && f < b) tick1(G, clockAt(f), s === 0);
     }
   }
+  if (back >= 0) for (const note of barNotes(back)) if (note.early && lim - note.early >= a && lim - note.early < b) sound(note, clockAt(lim - note.early));
   if (E.log.length > 800) E.log.splice(0, E.log.length - 400);
 }
 function pump() {
   if (!E.on) return; const now = ctx.currentTime, end = now + LOOK;
   for (let guard = 0; guard < 8; guard++) {
     const L = E.tap || E.take ? null : loopBars(), lim = L ? barF(L[1]) : endF(), from = L ? Math.max(0, barF(L[0])) : 0, to = E.f0 + (end - E.T) * E.r, x = Math.min(to, lim), reps = E.take ? 0 : L ? S.rep.beat : S.rep.song;
-    if (x > E.nf) { if (!E.tap) range(E.nf, x); E.nf = x; }
+    const top = L ? L[0] : 0, back = (!reps || E.pass < reps) && Math.abs(lim - barF(L ? L[1] : nbars())) < 1e-6 && Math.abs(from - barF(top)) < 1e-6 ? top : -1;
+    if (x > E.nf) { if (!E.tap) range(E.nf, x, L, back, lim); E.nf = x; }
     if (to < lim || lim - from < .1) return; const at = E.T + (lim - E.f0) / E.r;
     if (!E.tap && (!reps || E.pass < reps)) { E.pass++; seg(Math.max(now, at), from); continue; }
     if (now > at + .25) { stop(); ui.pos = from; if (ui.follow && !ui.hold) goBar(L ? L[0] : 0); mark(); paintPos(); } return;
@@ -440,14 +445,15 @@ function drawCount(t) {                                       // the big number,
   if (el.k === c && el.i === k) return; el.k = c; el.i = k; el.hidden = !n; el.innerHTML = n ? `<b>${n}</b>` : '';
 }
 async function play(o = {}) {
-  if (R.on || R.wait) recStop(); ready(); if (!await unlock()) return; let f = o.tap ? 0 : o.at !== undefined ? o.at : E.on ? (halt(), ui.pos) : startAt(); halt(); E.on = true; E.log = []; E.segments = []; seen = null; justPlayed = new WeakMap(); E.tap = !!o.tap; E.take = !!o.take; E.pass = 1; if (!o.keep) ui.hold = false; let T = ctx.currentTime + (o.take ? .3 : .09); E.dn = 0; if (o.count) [T, f] = countIn(f, o.count, T); seg(T, f);
+  if (FT.on) freeOff(true); if (HEAR.on) hearStop();
+  if (R.on || R.wait) recStop(); ready(); if (!await unlock()) return; let f = o.tap ? 0 : o.at !== undefined ? o.at : E.on ? (halt(), ui.pos) : startAt(); halt(); E.on = true; E.log = []; E.segments = []; seen = null; justPlayed = new WeakMap(); E.tap = !!o.tap; E.take = !!o.take; E.pass = 1; E.fresh = true; if (!o.keep) ui.hold = false; let T = ctx.currentTime + (o.take ? .3 : .09); E.dn = 0; if (o.count) [T, f] = countIn(f, o.count, T); seg(T, f);
   clearInterval(timer); timer = setInterval(pump, 25); pump(); drawPlay(); cancelAnimationFrame(E.raf); E.raf = requestAnimationFrame(frame);
 }
 function halt() { padTakeLast = null; if (E.on && !E.tap) ui.pos = clamp(fileAt(Math.max(E.T, heard())), 0, endF()); E.on = false; clearInterval(timer); if (E.cin) { for (const s of E.cin.src) try { s.stop(); } catch (e) {} E.cin = null; } $('cnt').hidden = true; if (E.src) { try { E.srcg.gain.setTargetAtTime(0, ctx.currentTime, .006); E.src.stop(ctx.currentTime + .05); } catch (e) {} E.src = null; } }
 function stop() { halt(); E.tap = E.take = false; if (ui.rec) tapsOff(); if (quiet) quiet.pause(); drawPlay(); mark(); paintPos(); }
 function jump(f, keep) { f = clamp(f, 0, endF()); if (E.on) { const count = counting() ? E.cin.n : 0; halt(); ui.pos = f; play({ at: f, keep, count }); } else { ui.pos = f; mark(); paintPos(); } }
 const restart = () => { if (E.on && !E.tap) { const count = counting() ? E.cin.n : 0; halt(); play({ at: ui.pos, keep: true, count }); } };
-const go = () => { if (E.on) stop(); else play({ count: ui.cinp ? ui.cin : 0 }); };
+const go = () => { if (FT.on) freeOff(); else if (E.on) stop(); else play({ count: ui.cinp ? ui.cin : 0 }); };
 document.addEventListener('visibilitychange', () => { if (!document.hidden && E.on && ctx.state !== 'running') ctx.resume().catch(() => {}); });
 
 // ---------- worker for the heavy song maths ----------
@@ -466,9 +472,9 @@ async function retime() {
 
 // ---------- history and drafts ----------
 let last = '', undo = [], redo = [], saveT = 0, dirty = false;
-function commit(extendPadTake = false) { seatAll(S); const j = JSON.stringify(S); if (j === last) return; if (C.id) undo.push(diff(toTree(S), toTree(JSON.parse(last))) || {}); else if (!extendPadTake || !undo.length) undo.push(last); if (undo.length > 80) undo.shift(); redo = []; last = j; dirty = true; drawHead(); draft(); if (C.id) { push(); sendClips(); } }
+function commit(extendPadTake = false) { seatAll(S); const j = JSON.stringify(S); if (j === last) return; if (C.id) undo.push(diff(toTree(S), toTree(JSON.parse(last))) || {}); else if (!extendPadTake || !undo.length) undo.push(last); while (undo.length > (j.length > 3e5 ? Math.max(8, Math.floor(2.4e7 / j.length)) : 80)) undo.shift(); redo = []; last = j; dirty = true; drawHead(); draft(); if (C.id) { push(); sendClips(); } }
 function draft() { clearTimeout(saveT); saveT = setTimeout(() => store.put('kv', { id: 'draft', j: last, dirty, pend: unsent() }), 500); }
-function step(a, b) { if (!a.length) return; if (C.id) { const t = toTree(S), n = norm(fold(t, a.pop())); b.push(diff(n, t) || {}); S = stateOf(n); last = JSON.stringify(S); after(); draft(); push(); return; } const sp = S.speed; b.push(last); last = a.pop(); S = sane(JSON.parse(last)); dirty = true; after(); draft(); if (S.speed !== sp) retime(); }
+function step(a, b) { if (!a.length) return; if (C.id) { const t = toTree(S), n = norm(fold(t, a.pop())); b.push(diff(n, t) || {}); S = stateOf(n); last = JSON.stringify(S); after(); draft(); push(); return; } const sp = S.speed, was = S.own; b.push(last); last = a.pop(); S = sane(JSON.parse(last)); tellBook(was, S.own); dirty = true; after(); draft(); if (S.speed !== sp) retime(); }
 
 // ---------- storage: this phone (IndexedDB), and nowhere else ----------
 const store = { mem: { kv: new Map, beats: new Map, audio: new Map }, ok: true, db: null,
@@ -498,7 +504,7 @@ async function openRec(j) { const o = sane(JSON.parse(j)); await adopt(o, null);
 async function adopt(o, given, pend) { F.name = undefined;                              // switch to another beat, with its song if we have it
   stop(); await part(); S = o; undo = []; redo = []; last = JSON.stringify(S); ui.pos = 0; ui.bar = 0; ui.hint = null; ui.hold = false; $('gs').scrollLeft = 0;
   if (S.song && !(audio && audio.key === S.song.key)) { audio = null; drawAll(); const a = given || await store.get('audio', S.song.key); if (a) try { audio = await decode(a); if (given) store.put('audio', { id: a.id, name: a.name, type: a.type, bytes: a.bytes, fp: a.fp }); } catch (e) { audio = null; } if (!audio) pullSong(); }
-  ready().apply(); drawAll(); if (S.speed !== 1) retime(); draft(); if (S.share) connect(S.share, pend);
+  ready().apply(); drawAll(); askBook(); if (S.speed !== 1) retime(); draft(); if (S.share) connect(S.share, pend);
 }
 
 // ---------- working together: one shared copy that every Editor changes live ----------
@@ -615,6 +621,7 @@ async function unzip(bytes) {
 }
 // A backup holds every saved beat and section, every sound you've made and every recording they use.
 async function backup() {
+  await bookQ;
   const beats = (await store.all('beats')).map(x => ({ id: x.id, name: x.name, at: x.at, j: x.j })), sec = (await store.get('kv', 'sections') || {}).list || [], voices = (await store.get('kv', 'voices') || {}).list || [], te = new TextEncoder(), files = [], songs = {}, keys = new Set(voices.flatMap(strikeKeys)), from = j => { try { return JSON.parse(j) || {}; } catch (e) { return {}; } };
   if ((dirty || !beats.some(x => x.id === S.id)) && rack().length) { const have = beats.some(x => x.id === S.id), id = have ? uid() : S.id, name = have ? (S.name + ' (unsaved changes)').slice(0, 80) : S.name; beats.push({ id, name, at: Date.now(), j: JSON.stringify({ ...S, id, name, share: null }) }); }
   if (!beats.length && !sec.length && !voices.length) throw Error('There’s nothing to back up yet.');
@@ -629,7 +636,10 @@ async function restore(z) {                                   // adds what isn't
   for (const k in isO(o.songs) ? o.songs : {}) { const a = o.songs[k], b = z['song-' + k + '.bin']; if (b && !(await store.get('audio', k))) await store.put('audio', { id: k, name: String(a.name || 'Song').slice(0, 200), type: String(a.type || ''), bytes: b, fp: isO(a.fp) ? a.fp : undefined }); }
   for (const x of L(o.beats)) { let t; try { t = sane(JSON.parse(x.j)); } catch (e) { continue; } t.share = null; const mine = await store.get('beats', t.id); if (mine) { if (JSON.stringify(sane(JSON.parse(mine.j))) === JSON.stringify(t)) { same++; continue; } t.id = uid(); t.name = (t.name + ' (from backup)').slice(0, 80); beside++; } if (!await store.put('beats', { id: t.id, name: t.name, at: num(x.at, Date.now(), 0, 1e14), j: JSON.stringify(t) })) throw Error('full'); n++; }
   const sec = (await store.get('kv', 'sections') || {}).list || [], ids = new Set(sec.map(x => x.id)), add = L(o.sections).filter(x => typeof x.j === 'string' && OKID.test(x.id) && !ids.has(x.id)).map(x => ({ id: x.id, name: String(x.name).slice(0, 40), at: num(x.at, 0, 0, 1e14), j: x.j })); if (add.length) await store.put('kv', { id: 'sections', list: [...sec, ...add].slice(0, 200) });
-  const vs = (await store.get('kv', 'voices') || {}).list || [], nv = Object.values(cleanOwn(Object.fromEntries(L(o.voices).slice(0, 60).map((v, i) => ['own-back' + i, v])))).filter(v => !vs.some(q => sameStrikes(q, v))).map(({ at, m, ...v }) => v); if (nv.length) await store.put('kv', { id: 'voices', list: [...vs, ...nv].slice(0, 60) });
+  await book(vs => {
+    const nv = L(o.voices).slice(0, 60).map(v => { const c = Object.values(cleanOwn({ 'own-back': v }))[0]; if (!c) return null; const { at, m, ...x } = c, was = Array.isArray(v.was) ? v.was.filter(w => typeof w === 'string' && w).map(w => w.slice(0, 20)).slice(-8) : []; return { ...x, ...(was.length ? { was } : {}) }; }).filter(v => v && !vs.some(q => sameStrikes(q, v)));
+    vs.push(...nv); vs.splice(60); return nv.length;
+  });
   toast(n ? `Put back ${n} beat${n === 1 ? '' : 's'}.${beside ? ` ${beside} had changed here, so the backup’s version sits beside yours.` : ''}` : same ? 'Everything in that backup is already here.' : 'That backup had no beats in it.', 5200); if ($('d-file').open) drawFile(); fetchOwn();
 }
 async function openZip(bytes) {
@@ -643,17 +653,18 @@ async function give(blob, name) {
 function oneFile() { const te = new TextEncoder(), fs = [], o = { app: 'drum-sequencer', beat: { ...S, share: null } }; if (hasSong()) { o.file = fname(audio.fp ? audio.name.replace(/\.[^.]*$/, '') + '.mp3' : audio.name); o.type = audio.type; o.fp = audio.fp; } fs.push(['beat.json', te.encode(JSON.stringify(o))]); for (const k of allStrikeKeys(S.own)) { const c = own.get(k); if (!c) throw Error('A voice recording hasn’t loaded yet. Open the original beat ZIP to restore missing sounds.'); fs.push(['voice-' + k + '.wav', CLIP.wav(c.pcm, c.rate)]); } if (o.file) fs.push([o.file, new Uint8Array(audio.bytes)]); return zip(fs); }
 
 // ---------- mixing down: time 0 of the result is time 0 of the recording ----------
+const RUNUP = .5;                                             // a compressor starts out clamped shut and takes a moment to open, so every render begins with this much silence, which is then cut off
 async function mixdown(withSong) {
-  stop(); if (hasSong() && S.speed !== 1 && speed() === 1) await retime(); const sr = ctx.sampleRate, song = hasSong(), r = song ? speed() : 1, total = endF() / r + 2.5 + ringOut(), oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, Math.ceil((total + LAG) * sr), sr), g = graph(oc); g.apply(true);
-  if (withSong && song) { const s = oc.createBufferSource(); s.buffer = r === 1 ? audio.buf : audio.st.buf; s.connect(g.song); s.start(0); }
+  stop(); if (hasSong() && S.speed !== 1 && speed() === 1) await retime(); const sr = ctx.sampleRate, song = hasSong(), r = song ? speed() : 1, total = endF() / r + 2.5 + ringOut(), oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, Math.ceil((total + LAG + RUNUP) * sr), sr), g = graph(oc); g.apply(true);
+  if (withSong && song) { const s = oc.createBufferSource(); s.buffer = r === 1 ? audio.buf : audio.st.buf; s.connect(g.song); s.start(RUNUP); }
   const n = nbars(), lay1 = i => {
-    for (const { time, id, h } of barNotes(i)) {
-      if (time >= 0) hit(g, id, time / r + Math.random() * S.human * .014, h[0], h[1], S.human);
+    for (const note of barNotes(i)) {
+      const { id, h } = note, time = fromTop(note); if (time >= 0) hit(g, id, RUNUP + time / r + Math.random() * S.human * .014, h[0], h[1], S.human);
     }
   };
   // Hand over each bar half a second before it's due. Thousands of hits queued from the start made a long, busy song slow to render.
-  let seen = 0; for (let i = 0; i < n; i++) { const t = barF(i) / r - .5; if (t > seen + .05 && oc.suspend) try { oc.suspend(t).then(() => { try { lay1(i); } finally { oc.resume(); } }); seen = t; continue; } catch (e) {} lay1(i); }
-  const b = await oc.startRendering(), skip = Math.round(LAG * sr); return { l: b.getChannelData(0).slice(skip), r: b.getChannelData(1).slice(skip), sr };
+  let seen = 0; for (let i = 0; i < n; i++) { const t = RUNUP + barF(i) / r - .5 - (barF(i + 1) - barF(i)) / r * AHEAD / steps(); if (t > seen + .05 && oc.suspend) try { oc.suspend(t).then(() => { try { lay1(i); } finally { oc.resume(); } }); seen = t; continue; } catch (e) {} lay1(i); }
+  const b = await oc.startRendering(), skip = Math.round((LAG + RUNUP) * sr); return { l: b.getChannelData(0).slice(skip), r: b.getChannelData(1).slice(skip), sr };
 }
 function level(m) { let p = 1e-6; for (const c of [m.l, m.r]) for (let i = 0; i < c.length; i++) { const v = Math.abs(c[i]); if (v > p) p = v; } const g = Math.min(8, .891 / p); for (const c of [m.l, m.r]) for (let i = 0; i < c.length; i++) c[i] *= g; return m; }   // loudest moment sits at -1 dB
 function toWav({ l, r, sr }) {
@@ -668,21 +679,22 @@ function checkRendering(signal) {
     const error = new Error('Export cancelled'); error.name = 'AbortError'; throw error;
   }
 }
+const stemRun = track => F.wet && FXR.lag(track.ins) ? RUNUP : 0;
 function prepareStemPerformance() {
   const lanes = new Map(), counters = Object.create(null), all = [];
   const rate = ctx.sampleRate, speedRatio = speed();
   let seconds = endF() / speedRatio + 2.5 + (F.wet ? ringOut() : 0);
   const count = nbars();
   for (let bar = 0; bar < count; bar++) {
-    for (const { time, id, h } of barNotes(bar)) {
-      if (time < 0) continue;
+    for (const note of barNotes(bar)) {
+      const { id, h } = note, time = fromTop(note); if (time < 0) continue;
       if (!lanes.has(id)) {
         const l = lane(id);
         lanes.set(id, { id, name: l.name, track: { ...S.tracks[id] }, mono: !!l.mono, notes: [] });
       }
       const track = lanes.get(id);
       const played = strikes(id, time / speedRatio + Math.random() * S.human * .014,
-        h[0], h[1], S.human, 0, counters, note => all.push({ track, note }));
+        h[0], h[1], S.human, -stemRun(track.track), counters, note => all.push({ track, note }));
       if (!played) throw Error('Load the saved sound for “' + track.name + '” before exporting.');
     }
   }
@@ -706,8 +718,8 @@ function prepareStemPerformance() {
 }
 async function renderStem(lanePlan, frames, rate, signal) {
   const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
-  const oc = new Offline(2, frames, rate), input = oc.createGain(), filter = oc.createBiquadFilter();
-  const track = lanePlan.track;
+  const track = lanePlan.track, run = stemRun(track), cut = Math.round(run * rate);
+  const oc = new Offline(2, frames + cut, rate), input = oc.createGain(), filter = oc.createBiquadFilter();
   const own = FXR.chain(oc), level = oc.createGain(); level.gain.value = track.vol * track.vol * 1.25; own.set(F.wet ? track.ins : [], quarter(), true); own.out.connect(level);
   input.connect(filter); filter.connect(own.in);
   applyVoiceTone(filter, track.tone, (p, v) => { p.value = v; });
@@ -718,18 +730,18 @@ async function renderStem(lanePlan, frames, rate, signal) {
   function schedule(note) {
     const src = oc.createBufferSource(), gain = oc.createGain();
     src.buffer = note.buffer; src.playbackRate.value = note.rate; gain.gain.value = note.gain;
-    src.connect(gain); gain.connect(input); src.start(note.time);
+    src.connect(gain); gain.connect(input); src.start(run + note.time);
     if (note.choke !== undefined) {
-      gain.gain.setTargetAtTime(0, note.choke, .012);
-      src.stop(note.choke + .2);
+      gain.gain.setTargetAtTime(0, run + note.choke, .012);
+      src.stop(run + note.choke + .2);
     }
     src.onended = () => { src.disconnect(); gain.disconnect(); };
   }
   // Keep the number of scheduled sources bounded on a long song. Resume even after a cancellation.
   const notes = lanePlan.notes;
   for (let i = 0; i < notes.length;) {
-    const begin = i, start = notes[i].time;
-    while (i < notes.length && notes[i].time < start + 4) i++;
+    const begin = i, start = run + notes[i].time;
+    while (i < notes.length && run + notes[i].time < start + 4) i++;
     const end = i, batch = () => {
       if (!signal.aborted) for (let j = begin; j < end; j++) schedule(notes[j]);
     };
@@ -737,8 +749,9 @@ async function renderStem(lanePlan, frames, rate, signal) {
     else batch();
   }
   const output = await oc.startRendering();
-  checkRendering(signal);
-  return output;
+  checkRendering(signal); if (!cut) return output;
+  const kept = oc.createBuffer(2, frames, rate); for (let c = 0; c < 2; c++) kept.copyToChannel(output.getChannelData(c).subarray(cut), c);
+  return kept;
 }
 // Stream an IEEE float WAV so peaks above 0 dBFS survive and long, mostly silent files compress well.
 async function stemWave(buffer, signal) {
@@ -894,7 +907,10 @@ const gridLanes = () => S.rack.map(id => id ? lane(id) : null);   // null is an 
 function cellHTML(H, o, c, bt) {                              // class and inner markup for one cell
   const z = Z3(), q = c * z, s0 = Math.floor(q / 3), off = q % 3; let bi = 0; while (bi + 1 < bt.length && bt[bi + 1] * 3 <= q) bi++;
   let h = H && H[o + s0]; if (h && (h[2] | 0) !== off) h = null; let cls = 'c' + (bi % 2 ? '' : ' b') + (!off && bt.includes(s0) ? ' q' : ui.zoom < 4 && q % 24 === 0 ? ' m' : ''), inn = ''; if (h) { cls += ' l' + h[0]; if (h[1]) inn = `<b>${h[1] > 0 ? '+' : ''}${h[1]}</b>`; }
-  if (H) for (let s = s0; s * 3 < q + z; s++) { const e = H[o + s], at = e && s * 3 + (e[2] | 0) - q; if (e && at > 0 && at < z) inn += `<i style="left:${at / z * 100}%"></i>`; } return [cls, inn, h];   // thin lines are hits that fall between this view's columns
+  for (const [, at] of between(H, o, c)) inn += `<i style="left:${at * 100}%"></i>`; return [cls, inn, h];
+}
+function between(H, o, c) {                                   // hits that fall between this view's columns, shown as thin lines: where each is kept, and how far across the box
+  const z = Z3(), q = c * z, out = []; if (H) for (let s = Math.floor(q / 3); s * 3 < q + z; s++) { const e = H[o + s], at = e && s * 3 + (e[2] | 0) - q; if (e && at > 0 && at < z) out.push([o + s, at / z]); } return out;
 }
 const spotOf = c => { const q = c * Z3(); return [Math.floor(q / 3), q % 3]; };                                  // column to slot and thirds
 const unit = () => /8$/.test(S.sig) ? 24 : 48;                   // what gets a number when you count: 1/8 notes in the eighth meters, else 1/4 notes
@@ -975,8 +991,8 @@ function drawHush() {
   if (n) $('hush').innerHTML = `<p class="x"><b>Solo is on.</b> Only ${esc(named(L))} ${n > 1 ? 'play' : 'plays'}.</p><button class="go">Turn it off</button>`;
 }
 function drawPads() {
-  drawHush();
-  if (ui.set !== 4) ui.set = 1; const notes = ui.set === 4, taking = !notes && R.quick && (R.on || R.wait), set = ui.setup && !notes; drawRec(); press($('pset'), ui.set); $('padset').hidden = notes; $('padset').setAttribute('aria-pressed', set); $('padset').textContent = set ? 'Done' : 'Set up'; $('recn').hidden = notes || set; $('notes').hidden = !notes; $('padcfg').hidden = !set; $('pad').classList.toggle('nt', notes); $('pad').classList.toggle('set', set);
+  drawHush(); drawFreeBar();
+  if (ui.set !== 4) ui.set = 1; const notes = ui.set === 4, taking = !notes && R.quick && (R.on || R.wait), set = ui.setup && !notes; drawRec(); press($('pset'), ui.set); $('padset').hidden = notes; $('padset').setAttribute('aria-pressed', set); $('padset').textContent = set ? 'Done' : 'Set up'; $('recn').hidden = notes || set || !$('free').hidden; $('padset').disabled = FT.on; $('notes').hidden = !notes; $('padcfg').hidden = !set; $('pad').classList.toggle('nt', notes); $('pad').classList.toggle('set', set);
   if (notes) { drawNotes(); return; }
   if (set) $('padcfg').innerHTML = `<p>Drag a pad to move it.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${[[0, 'Off'], [24, '1/8'], [16, '1/8 triplets'], [12, '1/16'], [8, '1/16 triplets'], [6, '1/32']].map(([v, n]) => `<option value="${v}"${v === S.roll ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${slide('Pad timing', 'padSnap', 0, 1, .01)}`;
   const off = taking ? ' disabled' : ''; $('pad').style.setProperty('--pc', S.padCols); $('pad').style.setProperty('--pw', S.padCols + 2); $('pad').dataset.pc = S.padCols;
@@ -1079,7 +1095,7 @@ $('voice').addEventListener('click', e => {
   if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); drawGrid(); drawMix();
 });
 
-$('voice').addEventListener('change', e => { if (e.target.id !== 'oname') return; const n = e.target.value.trim().slice(0, 20), id = ui.lane; if (n) { if (S.own[id]) S.own = { ...S.own, [id]: { ...S.own[id], n } }; else if (S.dups[id]) S.dups = { ...S.dups, [id]: { ...S.dups[id], n } }; else S.names = { ...S.names, [id]: n }; commit(); } drawAll(); });
+$('voice').addEventListener('change', e => { if (e.target.id !== 'oname') return; const n = e.target.value.trim().slice(0, 20), id = ui.lane; if (n) { if (S.own[id]) { const was = S.own; S.own = { ...S.own, [id]: { ...S.own[id], n } }; tellBook(was, S.own); } else if (S.dups[id]) S.dups = { ...S.dups, [id]: { ...S.dups[id], n } }; else S.names = { ...S.names, [id]: n }; commit(); } drawAll(); });
 $('voice').addEventListener('toggle', e => { const k = e.target.dataset.k; if (k) ui.open[e.target.open ? 'add' : 'delete'](k); }, true);
 function voiceMore(b) {                                       // the buttons that act on the voice as a whole
   const id = ui.lane, m = b.dataset.m; if (b.parentNode.dataset.box === 'bus') { S.tracks[id].bus = b.dataset.v; fxChanged(); return true; } if (!m) return false;
@@ -1096,6 +1112,26 @@ function newVoice(kind, v) {                                  // one more of thi
   if (id) { S.tracks[id] = newTracks([l])[id]; S.names = { ...S.names, [id]: n }; } else { id = 'dup-' + uid(); S.dups = { ...S.dups, [id]: { s: kind, n, at: Date.now() } }; Object.assign(S.tracks, newTracks([lane(id)])); } S.tracks[id].v = v; delete ui.pitch[id]; return id;
 }
 function under(list, id, nid) { const j = list.indexOf(id); if (j < 0) { seat(list, nid); return; } list.splice(j + 1, 0, nid); const e = list.indexOf('', j + 2); if (e >= 0) list.splice(e, 1); }   // right below the one it came from, using up an empty slot if there is one
+// Voices you've made are also kept in a list for other beats: { n: name, k: sound, d, strikes, was: names it used to have }. A new name goes into that list,
+// and a beat still using one of the old names picks the new one up when it's opened. A name you gave it in just one copy is left alone.
+let bookQ = Promise.resolve();
+const book = f => bookQ = bookQ.then(async () => { const r = await store.get('kv', 'voices'), list = (r && r.list || []).map(v => ({ ...v })); if (f(list)) await store.put('kv', { id: 'voices', list }); }).catch(() => {});
+const calls = (v, n) => { v.was = [...new Set([...(v.was || []), v.n])].filter(x => x !== n).slice(-8); if (!v.was.length) delete v.was; v.n = n; };
+function tellBook(before, after) {                            // by hand, or by Undo
+  const L = Object.keys(after).filter(id => before[id] && before[id].n !== after[id].n && sameStrikes(before[id], after[id])).map(id => [before[id].n, after[id]]);
+  if (L.length) book(list => { let n = 0; for (const [old, x] of L) { const v = list.find(v => sameStrikes(v, x)); if (v && v.n === old) { calls(v, x.n); n++; } } return n; });
+}
+function askBook() {                                          // on opening a beat, or bringing a saved section in
+  if (Object.keys(S.own).length && !C.id) book(list => {
+    const fix = {}, all = Object.values(S.own); let n = 0;
+    for (const id in S.own) {
+      const x = S.own[id], v = list.find(v => sameStrikes(v, x)); if (!v || v.n === x.n) continue;
+      if ((v.was || []).includes(x.n)) fix[id] = { ...x, n: v.n };
+      else if (!v.was && all.filter(y => sameStrikes(x, y)).length === 1 && !/^My voice \d+$/.test(x.n) && !(x.n.startsWith(v.n + ' ') && / \d+$/.test(x.n))) { calls(v, x.n); n++; }   // renamed back when new names didn't reach the list
+    }
+    if (Object.keys(fix).length) { const same = last === JSON.stringify(S); S.own = { ...S.own, ...fix }; if (same) last = JSON.stringify(S); drawAll(); } return n;
+  });
+}
 function twin(id, withHits) {
   const l = lane(id); if (!roomFor(l.own)) return; const n = numbered(kindOf(l)), nid = (l.own ? 'own-' : 'dup-') + uid();
   if (l.own) S.own = { ...S.own, [nid]: { ...S.own[id], n, at: Date.now() } }; else S.dups = { ...S.dups, [nid]: { s: l.src || id, n, at: Date.now() } }; S.tracks[nid] = { ...clone(S.tracks[id]), solo: 0 };
@@ -1188,7 +1224,7 @@ function openOwn(id) {
     pick(0);
   }
   drawOwn(); if (!$('d-own').open) $('d-own').showModal(); $('d-own').scrollTop = 0;
-  store.get('kv', 'voices').then(r => {
+  bookQ.then(() => store.get('kv', 'voices')).then(r => {
     V.list = (r && r.list || []).filter(v => !Object.values(S.own).some(x => sameStrikes(x, v)));
     if (!V.x) drawOwn();
   });
@@ -1265,7 +1301,7 @@ async function openMic(still, failed) {                       // gives the micro
   }
 }
 async function recStart(quick) {
-  if (R.on || R.wait) return; R.quick = !!quick; if (quick) document.addEventListener('click', away, true); if (E.on) stop(); if (heardClip) try { heardClip.stop(); } catch (e) {} const me = R.me = {}; R.wait = true; V.x = null; recShow(); const st = await openMic(() => R.me === me, () => { R.wait = false; R.me = null; document.removeEventListener('click', away, true); recShow(); }); if (!st) return;
+  if (R.on || R.wait) return; if (FT.on) freeOff(true); R.quick = !!quick; if (quick) document.addEventListener('click', away, true); if (E.on) stop(); if (heardClip) try { heardClip.stop(); } catch (e) {} const me = R.me = {}; R.wait = true; V.x = null; recShow(); const st = await openMic(() => R.me === me, () => { R.wait = false; R.me = null; document.removeEventListener('click', away, true); recShow(); }); if (!st) return;
   Object.assign(R, { on: true, wait: false, st, got: [], n: 0, pk: [], src: ctx.createMediaStreamSource(st), node: new AudioWorkletNode(ctx, 'tape', { numberOfInputs: 1, numberOfOutputs: 1 }), end: ctx.createGain() }); R.end.gain.value = 0; R.src.connect(R.node); R.node.connect(R.end); R.end.connect(ctx.destination);
   R.node.port.onmessage = e => { if (!R.on || R.me !== me) return; const x = e.data[1]; R.got.push(x); R.n += x.length; let p = 0; for (let i = 0; i < x.length; i += 4) { const v = Math.abs(x[i]); if (v > p) p = v; } R.pk.push(p); recDraw(); if (R.n / ctx.sampleRate >= (R.quick ? CLIP.LONG + 1 : R.max)) recStop(); };
   st.getTracks()[0].onended = () => { if (R.me === me) recStop(); }; R.late = setTimeout(() => { if (R.on && R.me === me && !R.n) { recStop(true); toast('The microphone is on but nothing came through. Close the app, open it again and try once more.', 5200); } }, 3500); recShow();
@@ -1314,9 +1350,10 @@ async function addOwn(n, clips, id) {
   }
   const d = Math.max(...clips.map(c => c.pcm.length / c.rate));
   const info = { n, k: keys[0], d, ...(keys.length > 1 ? { strikes: keys.slice(1) } : {}) };
-  const r = await store.get('kv', 'voices');
-  const list = (r && r.list || []).filter(v => !sameStrikes(v, info));
-  await store.put('kv', { id: 'voices', list: [info, ...list].slice(0, 60) });
+  await book(list => {
+    const i = list.findIndex(v => sameStrikes(v, info)), had = i < 0 ? { ...info } : list.splice(i, 1)[0];
+    calls(had, n); list.unshift({ ...info, ...(had.was ? { was: had.was } : {}) }); list.splice(60); return 1;
+  });
   if (S !== song || (id && !S.own[id])) return null;
   if (id) {
     const previous = S.own[id];
@@ -1420,7 +1457,7 @@ function useSec(rec) {
   for (const id in t.dups) if (p.hits[id]) { const x = t.dups[id], have = S.dups[id] && S.dups[id].s === x.s; if (have) to[id] = id; else if (Object.keys(S.dups).length < MAXD) { const nid = S.dups[id] ? 'dup-' + uid() : id; S.dups = { ...S.dups, [nid]: { ...x, n: numbered(kindOf(BY[x.s])), at: Date.now() } }; S.tracks[nid] = { ...t.tracks[id], mute: 0, solo: 0 }; to[id] = nid; seat(S.rack, nid); seat(S.pads, nid); } else { to[id] = null; lost++; } }
   const hits = {}; for (const id in p.hits) { const k = id in to ? to[id] : id; if (k) hits[k] = p.hits[id]; if (k && !(id in to) && !busy.has(id)) S.tracks[id] = { ...t.tracks[id], mute: 0, solo: 0 }; }   // a voice this song isn't using yet comes with its saved sound; one it is using keeps the song's
   const odd = t.sig !== S.sig; if (odd && blank) setSig(t.sig); const q = { id: uid(), g: uid(), k: p.k, name: p.name || rec.name, bars: p.bars, hits }; tab('beat'); ready().apply(); if (blank && S.pats.length === 1) { S.pats = [q]; changed(0); toast(`“${q.name}” is in`); } else addEnd(q, `“${q.name}” is on the end, as ${lab(S.pats.length)}`);
-  if (odd && !blank) toast(`“${q.name}” was made in ${t.sig} and this song is in ${S.sig}, so it won’t sit the same.`, 5000); if (lost) toast('This beat is full of voices, so some hits were left out.', 4200);
+  if (odd && !blank) toast(`“${q.name}” was made in ${t.sig} and this song is in ${S.sig}, so it won’t sit the same.`, 5000); if (lost) toast('This beat is full of voices, so some hits were left out.', 4200); askBook();
 }
 function drawNew() {
   const seenG = new Set, kinds = S.pats.map((p, i) => [p, i]).filter(([p]) => count(p) && !seenG.has(p.g) && seenG.add(p.g));
@@ -1708,7 +1745,7 @@ function fitTaps(t) {                                         // drop doubles, f
 // The drums play from bar 1, over and over, until you stop. Every piece of sound carries the moment it was heard, so the take can be put exactly where it was played.
 const K = { on: false, wait: false, max: 600 };
 async function takeStart() {
-  if (K.on || K.wait || R.on || R.wait) return; stop(); if (heardClip) try { heardClip.stop(); } catch (e) {} const me = K.me = {}; K.wait = true; drawTake(); if (!$('d-take').open) $('d-take').showModal();
+  if (K.on || K.wait || R.on || R.wait) return; if (FT.on) freeOff(true); stop(); if (heardClip) try { heardClip.stop(); } catch (e) {} const me = K.me = {}; K.wait = true; drawTake(); if (!$('d-take').open) $('d-take').showModal();
   const st = await openMic(() => K.me === me, () => { K.wait = false; K.me = null; $('d-take').close(); }); if (!st) return; const set = st.getTracks()[0].getSettings ? st.getTracks()[0].getSettings() : {};
   Object.assign(K, { on: true, wait: false, st, got: [], n: 0, pk: [], T: 0, inl: num(set.latency, .01, 0, .5), was: { song: S.song, audio, speed: S.speed }, src: ctx.createMediaStreamSource(st), node: new AudioWorkletNode(ctx, 'tape', { numberOfInputs: 1, numberOfOutputs: 1 }), end: ctx.createGain() });
   K.end.gain.value = 0; K.src.connect(K.node); K.node.connect(K.end); K.end.connect(ctx.destination); S.song = null; audio = null;   // the old recording steps aside, so the drums run at a steady tempo
@@ -1773,7 +1810,9 @@ $('pats').onclick = e => { const b = e.target.closest('button'); if (!b) return;
 $('newsec').onclick = $('endadd').onclick = openNew; $('mapb').onclick = () => openMap();
 $('grid').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (b.id === 'starts' || b.id === 'startgo') { openStarts(); return; } if (d.slot !== undefined) { openPick('rack', +d.slot); return; } if (d.box) { openVoice(d.box); return; } if (b.id === 'say') { ui.say = !ui.say; try { localStorage.setItem('drums-say', +ui.say); } catch (x) {} drawGrid(); return; } if (b.classList.contains('lab')) { audition(d.id); return; } if (d.s) { openSec(+d.s); return; } if (d.r) { S.loop && patAt(+d.r) !== S.pats.findIndex(p => p.id === S.loop) && (S.loop = null, commit(), drawHead()); jump(+d.r ? barF(+d.r) : 0, true); return; } if (!d.c) return;
-  const i = +b.closest('.bar').dataset.b, id = b.closest('.rw').dataset.id, c = +d.c, [si, pb] = lay().at[i], [sl, off] = spotOf(c), k = pb * BAR + sl, P = S.pats[si], H = P.hits[id] || (P.hits[id] = {}), p = ui.pitch[id] || 0, h = H[k]; if (h && h[0] === ui.brush && h[1] === p && (h[2] | 0) === off) { delete H[k]; if (!Object.keys(H).length) delete P.hits[id]; } else { H[k] = editCell(h, ui.brush, p, off); if (!E.on) audition(id, ui.brush, p); } for (const x of [c - 1, c, c + 1]) patch(i, id, x); ui.at = i + (sl + off / 3) / steps(); commit();
+  const i = +b.closest('.bar').dataset.b, id = b.closest('.rw').dataset.id, c = +d.c, [si, pb] = lay().at[i], [sl, off] = spotOf(c), k = pb * BAR + sl, P = S.pats[si], H = P.hits[id] || (P.hits[id] = {}), p = ui.pitch[id] || 0, h = H[k], lines = h && (h[2] | 0) === off ? [] : between(H, pb * BAR, c);
+  if (lines.length) { for (const [x] of lines) delete H[x]; if (!Object.keys(H).length) delete P.hits[id]; if (!ui.cleared) { ui.cleared = true; toast('Cleared. Tap again to put a hit here.', 2400); } }
+  else if (h && h[0] === ui.brush && h[1] === p && (h[2] | 0) === off) { delete H[k]; if (!Object.keys(H).length) delete P.hits[id]; } else { H[k] = editCell(h, ui.brush, p, off); if (!E.on) audition(id, ui.brush, p); } for (const x of [c - 1, c, c + 1]) patch(i, id, x); ui.at = i + (sl + off / 3) / steps(); commit();
 };
 let sraf = 0; $('gs').addEventListener('scroll', () => { if (!sraf) sraf = requestAnimationFrame(() => { sraf = 0; fillBars(); spot(); }); }, { passive: true });
 for (const x of ['pointerdown', 'wheel']) $('bb').addEventListener(x, () => { if (E.on && following()) { ui.hold = true; drawFollow(); } }, { passive: true });   // touching the grid stops it moving under your finger
@@ -1818,7 +1857,7 @@ $('fx').onclick = e => {
 // ---------- recording ----------
 // Taps: the beat plays and what you tap is written into it. One Undo takes back the whole take.
 function drawRec() {
-  $('rec').setAttribute('aria-pressed', ui.rec); $('rec').textContent = ui.rec ? 'Recording' : 'Record taps'; $('recb').setAttribute('aria-pressed', ui.rec); $('recb').setAttribute('aria-label', ui.rec ? 'Stop recording' : 'Record');
+  const on = catching(); $('rec').setAttribute('aria-pressed', on); $('rec').textContent = on ? 'Recording' : 'Record taps'; $('recb').setAttribute('aria-pressed', on); $('recb').setAttribute('aria-label', on ? 'Stop recording' : 'Record');
   $('recn').textContent = (ui.cin ? 'It counts you in, then your taps become hits.' : 'The beat plays and your taps become hits.') + ' Hold a pad to roll.';
 }
 function tapsOn() { const f = startAt(); ui.rec = true; padTakeLast = null; ui.took = new Map; ui.base = last; tab('pads'); drawRec(); if (!E.on) play({ at: f, count: ui.cin }); }
@@ -1827,19 +1866,142 @@ function tapsOff() {
   if (!C.id) { const i = undo.lastIndexOf(ui.base); if (i < 0) undo = [ui.base]; else undo.length = i + 1; drawHead(); } toast(n === 1 ? '1 hit recorded.' : n + ' hits recorded.' + (C.id ? '' : ' Undo takes back all of them.'), 3400);
 }
 const tapsEnd = () => { if (counting()) stop(); else tapsOff(); };
-$('rec').onclick = () => { if (ui.rec) tapsEnd(); else tapsOn(); };
+$('rec').onclick = () => { if (FT.on) freeOff(); else if (ui.rec) tapsEnd(); else tapsOn(); };
 function keepCount() { try { localStorage.setItem('drums-count', ui.cin + (ui.cinp ? '1' : '0')); } catch (e) {} drawRec(); }
 function drawRecs() {
   $('recs').innerHTML = `<div class="r"><h2 class="x">Record</h2><button data-a="close">Done</button></div>
   <div class="card"><h3>Count-in</h3><p>Clicks before it starts, so you can get your hands ready.</p>${chips('cin', [[0, 'None'], [1, '1 bar'], [2, '2 bars']], ui.cin)}<button data-a="cinp" aria-pressed="${ui.cinp}" ${ui.cin ? '' : 'disabled'}>Count in when I press Play too</button></div>
   <button class="go tall" data-a="taps">Tap the pads<small>${E.on ? 'The beat keeps playing, and' : 'The beat plays, and'} your taps become hits.</small></button>
+  <button class="go tall" data-a="free">Free record<small>No bars, no click, no loop. It starts on your first tap and runs until you stop.</small></button>${FT.take ? `<button data-a="last">${FT.take.kept ? 'Your last free take' : 'Open the free take you haven’t kept'}</button>` : ''}
   ${canMic ? `<button class="go tall" data-a="mic">Guitar or voice<small>The beat plays from bar 1 while the microphone listens. Wear headphones, or it hears the drums too.</small></button>${S.song ? `<p>It takes the place of ${esc(S.song.name)} in this beat. Undo brings that back.</p>` : ''}` : '<p>This browser can’t use the microphone, so guitar and voice have to be recorded elsewhere and loaded on the Song tab.</p>'}`;
 }
-$('recb').onclick = () => { if (ui.rec) { tapsEnd(); return; } drawRecs(); $('d-rec').showModal(); $('d-rec').scrollTop = 0; };
+$('recb').onclick = () => { if (FT.on) { freeOff(); return; } if (ui.rec) { tapsEnd(); return; } drawRecs(); $('d-rec').showModal(); $('d-rec').scrollTop = 0; };
 $('recs').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const a = b.dataset.a; if (a === 'close') $('d-rec').close(); if (b.parentNode.dataset.box === 'cin') { ui.cin = +b.dataset.v; keepCount(); drawRecs(); } if (a === 'cinp') { ui.cinp = !ui.cinp; keepCount(); drawRecs(); }
+  if (a === 'free') { if (FT.take && !FT.take.kept && !b.dataset.sure) { b.dataset.sure = 1; b.innerHTML = 'Start a new one?<small>The take you haven’t kept will be gone.</small>'; return; } $('d-rec').close(); freeOn(); } if (a === 'last') { $('d-rec').close(); openFree(); }
   if (a === 'taps') { $('d-rec').close(); tapsOn(); } if (a === 'mic') { $('d-rec').close(); takeStart(); }
 });
+
+// ---------- free record: no bars, no click, no loop ----------
+// The clock starts on the first tap. Each hit is [seconds, voice, strength, pitch]. The take lives outside the beat, and on this device, until it's kept.
+const FT = { on: false, hits: [], base: {}, t0: 0, take: null, lock: null, tick: 0, put: 0, opt: {} }, HEAR = { on: '', t: 0 };
+const catching = () => ui.rec || FT.on, freeAt = () => FT.hits.length ? (performance.now() - FT.t0) / 1000 : 0, freeLen = k => k.hits.length ? k.hits[k.hits.length - 1][0] : 0, bare = () => S.pats.every(p => !count(p));
+const freeRoom = () => Math.min(3600, (MAXP - (bare() ? 0 : S.pats.length)) * MAXL * barDur()), mmss = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'), nhits = n => n === 1 ? '1 hit' : n + ' hits';
+const freeVoice = (k, id) => lane(id) ? id : lane(k.base[id]) ? k.base[id] : '';        // a voice that's gone since falls back to the one it was copied from
+async function freeOn() {
+  if (freeRoom() < 5) { full(); return; } if (E.on) stop(); if (R.on || R.wait) recStop(true); ui.setup = false; tab('pads');
+  if (ui.set !== 4 && !S.pads.some(Boolean)) { drawPads(); toast('Put a voice on a pad first, then start Free record.', 3600); return; }
+  FT.cap = freeRoom(); FT.on = true; FT.hits = []; FT.base = {}; FT.t0 = 0; FT.take = null; drawPads(); ready(); unlock();
+  try { if (navigator.wakeLock) navigator.wakeLock.request('screen').then(w => { if (FT.on) FT.lock = w; else w.release(); }, () => {}); } catch (e) {}
+  clearInterval(FT.tick); FT.tick = setInterval(freeRun, 100); freeRun(); freeTape();
+}
+function freeHit(id, lv, p, ms) {
+  if (!FT.on) return; if (!FT.hits.length) FT.t0 = ms; const l = lane(id); if (!(id in FT.base)) FT.base[id] = l.src || (l.own ? '' : id);
+  FT.hits.push([Math.round(ms - FT.t0) / 1000, id, lv, p]); if (!FT.put) FT.put = setTimeout(freeSave, Math.max(2000, FT.hits.length * 2));
+}
+const freeSorted = () => { const h = FT.hits.map(x => [...x]).sort((a, b) => a[0] - b[0]), z = h.length ? h[0][0] : 0; for (const x of h) x[0] = Math.round((x[0] - z) * 1000) / 1000; return h; };
+function freeSave() { clearTimeout(FT.put); FT.put = 0; const k = FT.on ? { hits: freeSorted(), base: FT.base, kept: 0 } : FT.take; if (k && k.hits.length) return store.put('kv', { id: 'free', at: Date.now(), ...k }); }
+function freeRun() {
+  if (!FT.on) return; const el = $('freet'), n = FT.hits.length, s = freeAt(); if (el) { el.textContent = n ? mmss(s) : 'Ready'; $('freen').textContent = n ? nhits(n) : 'It starts when you do.'; }
+  if (s > FT.cap) { freeOff(); toast('That’s as long as one free take can be. All of it is here.', 4200); }
+}
+function freeTape() {                                         // the last few seconds going by, a row for each voice
+  if (!FT.on) return; requestAnimationFrame(freeTape); const cv = $('freew'); if (!cv || !cv.clientWidth || calm.matches && performance.now() - (cv.at || 0) < 400) return; cv.at = performance.now();
+  const w = cv.clientWidth, h = cv.clientHeight, d = Math.min(2, devicePixelRatio || 1), g = cv.getContext('2d'), now = freeAt(), ids = Object.keys(FT.base), rh = (h - 6) / Math.max(3, ids.length); if (cv.width !== Math.round(w * d)) { cv.width = Math.round(w * d); cv.height = Math.round(h * d); } g.setTransform(d, 0, 0, d, 0, 0); g.clearRect(0, 0, w, h);
+  for (let i = FT.hits.length - 1; i >= 0; i--) { const [t, id, lv] = FT.hits[i], x = w - 6 - (now - t) * w / 6; if (x < -6) break; const j = ids.indexOf(id), q = { 1: .45, 2: .7, 3: 1, 4: .8 }[lv] * Math.min(rh - 2, 14); g.fillStyle = PC[j % PC.length]; g.fillRect(x, 3 + (j + .5) * rh - q / 2, 4, q); }
+}
+function freeOff(quiet) {
+  if (!FT.on) return; FT.on = false; clearInterval(FT.tick); for (const k of [...rolls.keys()]) rollOff(k); if (FT.lock) { FT.lock.release().catch(() => {}); FT.lock = null; }
+  FT.take = FT.hits.length ? { hits: freeSorted(), base: FT.base, kept: 0 } : null; FT.hits = []; FT.opt = {}; if (FT.take) freeSave(); drawPads(); if (!FT.take) { toast('Nothing was recorded.'); return; } if (!quiet) openFree();
+}
+function drawFreeBar() {
+  const el = $('free'), k = FT.take, wait = !FT.on && k && !k.kept; el.hidden = !FT.on && !wait; el.className = FT.on ? 'on' : ''; if (el.hidden) { el.innerHTML = ''; return; }
+  el.innerHTML = FT.on ? `<div class="r"><p class="x"><b id="freet" class="num"></b> <span id="freen"></span></p><button data-a="end">Stop</button></div><canvas id="freew" role="img" aria-label="Your taps going by"></canvas>` : `<div class="r"><p class="x">A free take is waiting. ${mmss(freeLen(k))}, ${nhits(k.hits.length)}.</p><button class="go" data-a="open">Open it</button></div>`; if (FT.on) freeRun();
+}
+$('free').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.a === 'end') freeOff(); else openFree(); });
+document.addEventListener('visibilitychange', () => { if (document.hidden && FT.on) freeOff(); if (document.hidden && HEAR.on) hearStop(); });
+
+// Finding the beat in taps. Gaps between taps vote for a tempo, then the beats are walked through the take one at a time, so a tempo that drifts is followed.
+const BIG = /^(kick|stomp|funeral|hand|snare|clap|ltom)/, SMALL = /^(chat|ohat|phat|ride|maracas|tamb|wash)/;
+function onsets(k) {                                          // hits that land together count once, and the big drums count for more
+  const out = []; for (const [t, id, lv] of k.hits) { const v = k.base[id] || id, w = (BIG.test(v) ? 1.5 : SMALL.test(v) ? .6 : 1) * { 1: .5, 2: 1, 3: 1.4, 4: 1.2 }[lv], l = out[out.length - 1]; if (l && t - l[0] < .03) l[1] += w; else out.push([t, w]); } if (out.length) out[0][1] *= 1.6; return out;
+}
+function tempos(on) {                                         // seconds per beat, best first
+  const bin = .005, H = new Float64Array(1200), far = 4.8; for (let i = 0; i < on.length; i++) for (let j = i + 1; j < on.length && on[j][0] - on[i][0] < far; j++) { const d = on[j][0] - on[i][0], s = .012 + .012 * d, v = on[i][1] * on[j][1], a = Math.max(0, Math.floor((d - 2.5 * s) / bin)), b = Math.min(1199, Math.ceil((d + 2.5 * s) / bin)); for (let q = a; q <= b; q++) H[q] += v * Math.exp(-.5 * ((q * bin - d) / s) ** 2) * .03 / (s + .018); }
+  const at = x => { const q = x / bin, i = Math.floor(q); return i < 1199 ? H[i] * (1 - q + i) + H[i + 1] * (q - i) : 0; }, L = []; for (let p = .25; p <= 1.5; p *= 1.004) { let v = Math.max(at(p / 2), at(p / 3)) * .35, n = .35; for (let m = 1; m * p < far && m <= 4; m++) { const w = [0, 1, 1, .6, .8][m]; v += at(m * p) * w; n += w; } L.push([p, v / n * Math.exp(-.5 * (Math.log2(p / .56) / .85) ** 2)]); }
+  return L.filter(([, v], i) => v > 0 && (!i || v >= L[i - 1][1]) && (i === L.length - 1 || v > L[i + 1][1])).sort((a, b) => b[1] - a[1]);
+}
+function walk(on, P) {                                        // the time of every beat. Each step may be a little longer or shorter than the last, so the tempo can wander a long way
+  const hop = .01, pad = Math.ceil(P / hop), last = on[on.length - 1][0], n = Math.ceil(last / hop) + 2 * pad, env = new Float32Array(n), mean = on.reduce((a, x) => a + x[1], 0) / on.length; for (const [t, w] of on) { const c = t / hop + pad; for (let i = Math.max(0, Math.round(c) - 8); i <= Math.min(n - 1, Math.round(c) + 8); i++) env[i] += Math.min(2.5, w / mean) * Math.exp(-.5 * ((i - c) / 2.5) ** 2); }
+  const M = 31, mid = 15, len = Array.from({ length: M }, (_, s) => P / hop * Math.pow(1.02, s - mid)), D = len.map(Math.round), sc = new Float32Array(n * M), from = new Int32Array(n * M).fill(-1), rest = new Uint8Array(n); for (let i = 1; i < on.length; i++) if (on[i][0] - on[i - 1][0] > P * 1.8) rest[Math.round(on[i][0] / hop) + pad] = 1;
+  for (let i = 0; i < n; i++) for (let s = 0; s < M; s++) {
+    let v = -.015 * Math.abs(s - mid), w = -1; const j = i - D[s]; if (j >= 0) for (let r = Math.max(0, s - 2); r <= Math.min(M - 1, s + 2); r++) { const x = sc[j * M + r] - .12 * Math.abs(r - s); if (x > v) { v = x; w = j * M + r; } }
+    if (rest[i]) for (let d = Math.round(D[s] * .6); d <= D[s] * 1.6 && d <= i; d++) { const x = sc[(i - d) * M + s] - .8; if (x > v) { v = x; w = (i - d) * M + s; } }   // after a pause the beat may come back anywhere
+    sc[i * M + s] = env[i] + v; from[i * M + s] = w;
+  }
+  let e = (n - 1) * M; for (let i = Math.max(0, Math.floor(n - 2.1 * pad)) * M; i < n * M; i++) if (sc[i] > sc[e]) e = i; const b = []; for (let i = e; i >= 0; i = from[i]) b.unshift((Math.floor(i / M) - pad) * hop);
+  let j = 0; const near = b.map(t => { while (j < on.length - 1 && on[j + 1][0] <= t) j++; let m = null; for (const x of [on[j], on[j + 1]]) if (x && Math.abs(x[0] - t) < P * .12 && (!m || Math.abs(x[0] - t) < Math.abs(m - t))) m = x[0]; return m; });
+  const gap = i => b[i + 1] - b[i], cut = b.map((_, i) => i > 0 && i < b.length - 1 && Math.abs(Math.log(gap(i) / gap(i - 1))) > .16);
+  const span = i => { let a = i, z = i; while (a > 0 && a > i - 3 && !cut[a]) a--; while (z < b.length - 1 && z < i + 3 && !cut[z + 1]) z++; return [a, z]; };   // smooth out finger jitter, but never across a pause
+  const out = b.map((t, i) => { const [ka, kz] = span(i); let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0; for (let k = ka; k <= kz; k++) { if (near[k] === null) continue; const x = k - i, w = 4 - Math.abs(x); sw += w; sx += w * x; sy += w * near[k]; sxx += w * x * x; sxy += w * x * near[k]; } const dn = sw * sxx - sx * sx; return dn > 1 ? (sy * sxx - sx * sxy) / dn : near[i] === null ? t : near[i]; });
+  for (let i = 1; i < out.length; i++) if (out[i] < out[i - 1] + P * .4) out[i] = out[i - 1] + P * .4; while (out[0] > P * .2) out.unshift(out[0] - P); while (out[out.length - 1] <= last + .01) out.push(out[out.length - 1] + P); if (out.length < 2) out.push(out[0] + P);
+  const z = Math.max(0, out.findLastIndex(t => t <= P * .2)); let i = 0; return { bpm: 60 / median(out.slice(1).map((t, i) => t - out[i])), pos: t => { while (i && out[i] > t) i--; while (i < out.length - 2 && out[i + 1] <= t) i++; return i - z + (t - out[i]) / (out[i + 1] - out[i]); } };
+}
+// What the sheet offers: each tempo it could be, and how far through the beats every hit falls at that tempo.
+function readTake(k) {
+  if (k.read) return k.read; const on = onsets(k), L = on.length > 3 ? tempos(on) : []; if (!L.length) return k.read = { list: [] }; const W = walk(on, L[0][0]), at = k.hits.map(h => W.pos(h[0])), list = [{ bpm: W.bpm, at }];
+  for (const r of [.5, 2, 2 / 3, 1 / 3, 1.5]) list.push({ bpm: W.bpm * r, at: at.map(x => x * r), odd: r !== .5 && r !== 2 }); const o = L.find(([p, v]) => v > L[0][1] * .5 && list.every(c => Math.abs(Math.log(60 / p / c.bpm)) > .06)); if (o) { const w = walk(on, o[0]); if (list.every(c => c.odd || Math.abs(Math.log(w.bpm / c.bpm)) > .05)) list.push({ bpm: w.bpm, at: k.hits.map(h => w.pos(h[0])) }); }
+  for (const c of list) { const z = c.at[0], a = Math.round(z * 4) / 4, b = Math.round(z * 3) / 3, d = Math.abs(a - z) < Math.abs(b - z) ? a : b; c.at = c.at.map(x => x - d); }   // the first tap is on a beat, and the sheet says which
+  let e = 0; for (const [t] of on) { const q = W.pos(t), a = Math.abs(q * 4 - Math.round(q * 4)) * 2, b = Math.abs(q * 3 - Math.round(q * 3)) * 2; e += Math.min(a, b); } return k.read = { list: list.filter(c => c.bpm >= 35 && c.bpm <= 260), sure: e / on.length < .15 };
+}
+function freeFit() {                                          // the choices on the sheet, or sensible ones until they're made
+  const k = FT.take, o = FT.opt, own = bare() && !S.song, sig = own && o.sig || S.sig, [N, B] = SIGS[sig], main = sig === '7/8' ? [0, 16, 32] : Array.from({ length: Math.ceil(N / B) }, (_, i) => i * B), firsts = [...main, N - 8], L = readTake(k).list.filter(c => !c.odd || B === 24); if (!L.length) return null;
+  const cost = c => own ? c === L[0] ? 0 : 1 : Math.abs(Math.log(c.bpm / S.bpm)), c = L.includes(o.c) ? o.c : [...L].sort((a, b) => cost(a) - cost(b))[0]; return { own, sig, N, B, main, firsts, L, c, first: Math.min(o.first || 0, firsts.length - 1), bpm: own ? Math.round(c.bpm) : S.bpm };
+}
+function drawFree() {
+  const k = FT.take, f = freeFit(), T = [...(f ? f.L : [])].sort((a, b) => a.bpm - b.bpm), own = f && f.own, hb = (what, words, cls = '') => `<button data-a="${what}" class="${cls}">${HEAR.on === what ? 'Stop' : words}</button>`;
+  $('freeb').innerHTML = `<div class="r"><h2 class="x">Free take</h2><button data-a="close">${k.kept ? 'Done' : 'Later'}</button></div><div class="r"><p class="x num">${mmss(freeLen(k))} long, ${nhits(k.hits.length)}</p>${hb('hear', 'Listen')}</div>${k.kept ? '<p>You’ve kept this one already. Keeping it again adds another copy.</p>' : ''}
+  <button class="go tall" data-a="loose">Keep it loose<small>It plays back just the way you tapped it. The bar lines won’t line up with it, so ignore them.</small></button>
+  <div class="card"><h3>Or fit it to bars</h3>${f ? `<p>${readTake(k).sure ? 'It sounds like about' : 'There’s no steady beat to follow here, so this is a guess:'} ${Math.round(f.L[0].bpm)} BPM. ${own ? 'Fitting evens out the tempo. Hear it with clicks first.' : `Fitting moves it to this song’s ${bpmText(S.bpm)} BPM. Hear it with clicks first.`}</p>
+  <h3>You were playing at</h3>${chips('fbpm', T.map(c => [f.L.indexOf(c), Math.round(c.bpm)]), f.L.indexOf(f.c))}<h3>Your first tap is on beat</h3>${chips('ffirst', f.firsts.map((_, i) => [i, i < f.main.length ? i + 1 : '“and” before 1']), f.first)}
+  ${own ? `<label class="r"><span class="x">Time signature</span><select id="freesig">${Object.keys(SIGS).map(s => `<option${s === f.sig ? ' selected' : ''}>${s}</option>`).join('')}</select></label>` : ''}<div class="r">${hb('hearfit', 'Hear it fitted', 'x')}<button class="go x" data-a="fit">Fit it to bars</button></div>` : '<p>There are too few hits here to find a beat.</p>'}</div>
+  <button data-a="drop">Throw it away</button>`;
+}
+function openFree() { if (!FT.take) return; if (E.on) stop(); drawFree(); if (!$('d-free').open) $('d-free').showModal(); $('d-free').scrollTop = 0; }
+function hearStop() { clearInterval(HEAR.t); HEAR.on = ''; if ($('d-free').open && FT.take) drawFree(); }
+async function hearTake(what) {
+  const was = HEAR.on; hearStop(); if (was === what) return; ready(); if (!await unlock()) return; const k = FT.take, ev = [], f = what === 'hearfit' && freeFit(), beat1 = f && 60 / f.bpm, off = f && f.firsts[f.first] / f.B;
+  k.hits.forEach(([t, id, lv, p], i) => { const v = freeVoice(k, id); if (v) ev.push([f ? Math.max(0, (f.c.at[i] + off) * beat1) : t, x => hit(G, v, x, lv, p)]); }); const end = Math.max(0, ...ev.map(e => e[0]));
+  if (f) for (let b = 0; b * f.N / f.B * beat1 <= end + .01; b++) f.main.forEach((s, i) => { const t = (b * f.N + s) / f.B * beat1; if (t <= end + .01) ev.push([t, x => tick1(G, x, !i)]); });
+  ev.sort((a, b) => a[0] - b[0]); const T = ctx.currentTime + .12; let i = 0; HEAR.on = what; const go = () => { while (i < ev.length && T + ev[i][0] < ctx.currentTime + .25) { ev[i][1](T + ev[i][0]); i++; } if (i >= ev.length && ctx.currentTime > T + end + .6) hearStop(); }; HEAR.t = setInterval(go, 50); go(); drawFree();
+}
+function freeKeep(fit) {                                      // into the beat, as ordinary hits in new sections. One Undo takes it all back
+  const k = FT.take, f = fit && freeFit(), clean = bare(), b0 = clean ? 0 : nbars(), L = []; if (fit && !f) return; if (clean) S.pats = [newPat(1)]; let tri = false;
+  if (f) {
+    if (f.own) { if (f.sig !== S.sig) setSig(f.sig); S.bpm = clamp(f.bpm, 20, 400); } const off = f.firsts[f.first], gap = {}; let a4 = 0, a3 = 0, m = 0;
+    k.hits.forEach((h, i) => { const q = f.c.at[i] * f.B + off; L.push([0, q, h]); if (f.B === 16) { const x = q / 4, y = q * 3 / 16; a4 += Math.abs(x - Math.round(x)); a3 += Math.abs(y - Math.round(y)); m++; } }); tri = m > 0 && a3 < a4 * .55 && a3 / m < .16; for (const x of L) x[0] = Math.floor((x[1] + (tri ? 8 / 3 : 2)) / f.N);
+    for (const x of L) { x[0] = Math.max(0, x[0]); x[1] -= x[0] * f.N; const id = x[2][1], was = gap[id]; if (was && x[0] * f.N + x[1] - was[0] * f.N - was[1] < (tri ? 4 : 3)) x[3] = was[3] = 1; gap[id] = x; }   // two close together are a roll, and get smaller squares
+  } else { const z = barF(b0); for (const h of k.hits) { const at = z + h[0], b = Math.max(b0, barAt(at)), s = barF(b); L.push([b - b0, clamp((at - s) * steps() / (barF(b + 1) - s), 0, steps() - .001), h]); } }
+  const N = steps(), len = L.reduce((a, x) => Math.max(a, x[0]), 0) + 1, room = MAXP - (clean ? 0 : S.pats.length), size = Math.ceil(len / 8) <= room ? 8 : MAXL, kk = clean ? 0 : newColour(), out = []; let lost = 0;
+  for (let a = 0; a < len && out.length < room; a += size) out.push({ ...newPat(Math.min(size, len - a), kk), name: f ? 'Free take' : 'Loose take' });
+  for (const [b, raw, h, roll] of L) {
+    const P = out[Math.floor(b / size)], id = freeVoice(k, h[1]); if (!P || !id) { lost++; continue; } const q = f ? nearest(raw, tri ? (roll ? 8 : 16) : roll ? 6 : 12) : Math.floor(raw / 4) * 12; cellAdd(P, id, b % size, q, raw, h[2], h[3], !f);
+  }
+  S.pats = clean ? out : [...S.pats, ...out]; S.loop = null; ui.zoom = 4; ui.tri = false; if (tri) { ui.z0 = 4; ui.tri = true; ui.zoom = fits(8) ? 8 : 4; } k.kept = 1; freeSave(); hearStop(); $('d-free').close(); tab('beat'); ui.pos = Math.max(0, barF(b0)); ready().apply(); changed(b0); mark(); paintPos();
+  toast((f ? `Fitted to ${plural(len)} at ${bpmText(S.bpm)} BPM.` : 'Kept just as you played it.') + (lost ? ` ${nhits(lost)} couldn’t come along.` : ' Press Play to hear it.') + ' Undo takes it back out.', 4600);
+}
+$('freeb').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b || !FT.take) return; const a = b.dataset.a, box = b.parentNode.dataset.box; if (a === 'close') { $('d-free').close(); return; } if (a === 'hear' || a === 'hearfit') { hearTake(a); return; } if (a === 'loose' || a === 'fit') { freeKeep(a === 'fit'); return; }
+  if (a === 'drop') { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Throw it away for good?'; return; } FT.take = null; store.del('kv', 'free'); $('d-free').close(); toast('Gone.'); return; }
+  if (box === 'fbpm') FT.opt.c = freeFit().L[+b.dataset.v]; if (box === 'ffirst') FT.opt.first = +b.dataset.v; if (box) { if (HEAR.on === 'hearfit') hearStop(); drawFree(); }
+});
+$('freeb').addEventListener('change', e => { if (e.target.id === 'freesig') { FT.opt.sig = e.target.value; if (HEAR.on === 'hearfit') hearStop(); drawFree(); } });
+$('d-free').addEventListener('close', () => { hearStop(); drawPads(); });
+async function freeBack() {                                   // a take that was never kept, from last time the app was open
+  const k = await store.get('kv', 'free'); if (!k || FT.on || FT.take || !Array.isArray(k.hits)) return; const base = Object.fromEntries(Object.entries(isO(k.base) ? k.base : {}).filter(([, v]) => typeof v === 'string'));
+  const hits = k.hits.filter(h => Array.isArray(h) && Number.isFinite(h[0]) && h[0] >= 0 && h[0] <= 4000 && typeof h[1] === 'string').map(h => [h[0], h[1], num(h[2], 2, 1, 4) | 0, num(h[3], 0, -24, 24) | 0]).sort((a, b) => a[0] - b[0]); if (!hits.length) return; FT.take = { hits, base, kept: k.kept ? 1 : 0 }; drawPads(); if (!k.kept) toast('You have a free take you haven’t kept. It’s waiting on Pads.', 4600);
+}
+
 $('pad').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.take) { recStop(); return; } if (ui.setup && ui.set === 1) return; if (b.eat) { b.eat = false; return; }
   if (d.slot !== undefined) openPick('pads', +d.slot); if (d.box) openVoice(d.box);
@@ -1849,6 +2011,24 @@ $('notes').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; if (b.dataset.o) { ui.low = clamp(ui.low + +b.dataset.o, -24, 12); drawPads(); return; }
   const id = noteLane().id; if (!S.own[id]) return; const x = { ...S.own[id] }; if (x.m) delete x.m; else x.m = 1; S.own = { ...S.own, [id]: x }; commit(); drawPads();
 });
+function nearest(raw, grid) {                                 // the square closest to a moment in the bar, in thirds of a slot
+  let q = 0, distance = Infinity;
+  for (let candidate = 0; candidate <= steps() * 3; candidate += grid) {
+    const gap = Math.abs(when(Math.floor(candidate / 3), candidate % 3) - raw);
+    if (gap < distance) { q = candidate; distance = gap; }
+  }
+  return q;
+}
+function cellAdd(p, id, page, q, raw, level, pitch, loose) {  // a square keeps every tap that landed on it, with its exact moment
+  const slot = Math.min(steps() - 1, Math.floor(q / 3)), key = page * BAR + slot, third = q - slot * 3;
+  const row = p.hits[id] || (p.hits[id] = {}), prior = row[key];
+  const tap = [loose ? Math.round((raw - slot) * 10000) / 10000 : raw - slot, level, pitch, third, ...(loose ? [1] : [])], group = prior && prior[3] || [];
+  row[key] = [level, pitch, q % 3, [...group, tap]]; return [tap, key];
+}
+function barAfter(bar, pass) {                                // the bar that plays next, round the loop if there is one
+  const L = loopBars(), reps = L ? S.rep.beat : S.rep.song; if (bar + 1 < (L ? L[1] : nbars())) return bar + 1;
+  return (reps && pass >= reps) || (!L && hasSong()) ? -1 : L ? L[0] : 0;
+}
 function recordPad(id, level, pitch, time, batch) {
   if (!ui.rec || !E.on || E.tap) return;
   // The next loop can already be scheduled while the listener is hearing the
@@ -1865,17 +2045,15 @@ function recordPad(id, level, pitch, time, batch) {
     const f = seg.file + (time - seg.clock) * seg.rate; bar = barAt(f);
     const start = barF(bar); raw = (f - start) * N / (barF(bar + 1) - start);
   } else return;
-  const pi = patAt(bar);
-  if (pi < 0 || raw < 0 || raw >= N) return;
-  let q = 0, distance = Infinity;
-  for (let candidate = 0; candidate <= N * 3; candidate += grid) {
-    const gap = Math.abs(when(Math.floor(candidate / 3), candidate % 3) - raw);
-    if (gap < distance) { q = candidate; distance = gap; }
+  if (bar < -1 || raw < 0 || raw >= N) return;
+  let q = nearest(raw, grid);
+  if (q >= N * 3) {                                           // reaching for the next beat 1
+    const next = barAfter(bar, seg.pass);
+    if (next < 0) q -= grid;                                  // nothing comes after, so it goes on the last square
+    else { raw = (raw - N) * (barF(bar + 1) - barF(bar)) / (barF(next + 1) - barF(next)); bar = next; q = 0; }
   }
-  const slot = Math.min(N - 1, Math.floor(q / 3)), key = pageAt(bar) * BAR + slot, third = q - slot * 3;
-  const hits = S.pats[pi].hits, row = hits[id] || (hits[id] = {}), prior = row[key];
-  const tap = [raw - slot, level, pitch, third], group = prior && prior[3] || [];
-  row[key] = [level, pitch, q % 3, [...group, tap]];
+  const pi = patAt(bar); if (pi < 0) return;
+  const [tap, key] = cellAdd(S.pats[pi], id, pageAt(bar), q, raw, level, pitch);
   justPlayed.set(tap, seg.pass); const took = S.pats[pi].id + '|' + id + '|' + key; ui.took.set(took, (ui.took.get(took) || 0) + 1);
   if (batch) return; commit(padTakeLast === last);
   padTakeLast = last;
@@ -1891,22 +2069,22 @@ const rolls = new Map;
 function rollOn(pid, id, lv, p) {
   const z = S.roll, gap = () => z / 48 * quarter(), o = { t: 0, n: 0 }; rolls.set(pid, o);
   o.t = setTimeout(() => { const t0 = ctx.currentTime; o.at = E.on && !counting() && gridAfter(t0 + .02, z) || t0 + .02; o.t = setInterval(step1, 20); step1(); }, Math.max(130, Math.min(230, gap() * 900)));
-  const step1 = () => { for (let k = 0; k < 8 && o.at < ctx.currentTime + .06; k++) { const t = o.at; hit(G, id, t, lv, p); lit(id, p); o.n++; if (E.on) recordPad(id, lv, p, t + .0005, true); o.at = E.on && !counting() && gridAfter(t + .002, z) || t + gap(); } };
+  const step1 = () => { for (let k = 0; k < 8 && o.at < ctx.currentTime + .06; k++) { const t = o.at; hit(G, id, t, lv, p); lit(id, p); o.n++; if (FT.on) { if (!o.ms) { o.ms = performance.now(); o.ct = ctx.currentTime; } freeHit(id, lv, p, o.ms + (t - o.ct) * 1000); } else if (E.on) recordPad(id, lv, p, t + .0005, true); o.at = E.on && !counting() && gridAfter(t + .002, z) || t + gap(); } };
 }
 function rollOff(pid) { const o = rolls.get(pid); if (!o) return; rolls.delete(pid); clearTimeout(o.t); clearInterval(o.t); if (o.n && ui.rec) { commit(padTakeLast === last); padTakeLast = last; } }
 for (const x of ['pointerup', 'pointercancel']) document.addEventListener(x, e => rollOff(e.pointerId)); addEventListener('blur', () => { for (const k of [...rolls.keys()]) rollOff(k); });
 let struck = -1e9;
 $('pad').addEventListener('pointerdown', async e => {
   let b = e.target.closest('button'); if (!b || e.button) return; const since = performance.now() - struck; b.eat = false; if (ui.setup && ui.set === 1) { const c = e.target.closest('[data-p]'); if (c) dragPad(e, c); return; }
-  if (b.dataset.box && (ui.rec || since < 700)) { b.eat = true; b = b.previousElementSibling; }   // mid-beat, a finger on the small box means the pad. Pause a moment and it opens the options
-  if (b.dataset.slot !== undefined && (ui.rec || since < 300)) b.eat = true;                      // and one on an empty pad means nothing
+  if (b.dataset.box && (catching() || since < 700)) { b.eat = true; b = b.previousElementSibling; }   // mid-beat, a finger on the small box means the pad. Pause a moment and it opens the options
+  if (b.dataset.slot !== undefined && (catching() || since < 300)) b.eat = true;                      // and one on an empty pad means nothing
   if (b.dataset.id === undefined && b.dataset.n === undefined) return;
   struck = performance.now(); e.preventDefault();
-  const note = b.dataset.n !== undefined, id = note ? noteLane().id : b.dataset.id, p = note ? +b.dataset.n : ui.pitch[id] || 0, lv = !note && S.zones && ui.brush === 2 ? zone(e, b) : ui.brush, t = heard() - clamp((performance.now() - e.timeStamp) / 1000, 0, .25);
+  const note = b.dataset.n !== undefined, id = note ? noteLane().id : b.dataset.id, p = note ? +b.dataset.n : ui.pitch[id] || 0, lv = !note && S.zones && ui.brush === 2 ? zone(e, b) : ui.brush, ago = clamp(performance.now() - e.timeStamp, 0, 250), t = heard() - ago / 1000, ms = performance.now() - ago;
   if (S.roll && lv !== 4) rollOn(e.pointerId, id, lv, p);
   ready(); if (ctx.state !== 'running') await unlock();
   ui.nid = id; hit(G, id, ctx.currentTime, lv, p); lit(id, p);
-  recordPad(id, lv, p, t); if (S.tracks[id].mute && !ui.rec) toast(`${lane(id).name} is muted. Unmute it in its options.`, 2200);
+  if (FT.on) freeHit(id, lv, p, ms); else recordPad(id, lv, p, t); if (S.tracks[id].mute && !catching()) toast(`${lane(id).name} is muted. Unmute it in its options.`, 2200);
 });
 $('pad').addEventListener('contextmenu', e => { if (e.target.closest('[data-id],[data-n]')) e.preventDefault(); });
 holds($('pad'), '.bx', b => { if (!ui.setup && !b.eat) openMenu(b.dataset.box, 'pads'); });
@@ -1992,6 +2170,5 @@ async function boot(d) {
   (function next() { const id = warm.shift(); if (id) { voice(id); setTimeout(next, 8); } })();
 }
 
-boot({});
-self.SEQ = { get S() { return S; }, get audio() { return audio; }, E, ui, ctx, bounce, mixdown, F, oneFile, takeFile, fitTaps, barF, barAt, nbars, blocks, pageAt, patAt, lay, sane, goBar, xOf, plan, runOf, barKey, play, stop, C, own };
-}
+boot({}).then(freeBack);
+self.SEQ = { get S() { return S; }, get audio() { return audio; }, E, ui, ctx, bounce, mixdown, F, oneFile, takeFile, fitTaps, barF, barAt, nbars, blocks, pageAt, patAt, lay, sane, goBar, xOf, plan, runOf, barKey, play, stop, C, own, FT, readTake, freeFit, freeKeep, barNotes };}
