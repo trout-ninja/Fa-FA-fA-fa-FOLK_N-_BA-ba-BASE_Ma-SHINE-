@@ -586,12 +586,12 @@ const V = {
 // lane id, name, sounds (syn: borrows another lane's sounds, def: which one it starts on), default level / pan / reverb, loudness trim, and the pitch the tuner shows
 const HATS = ['Tight', 'Crisp', 'Analog', 'Dark', 'Sizzle', 'Trash'];
 const BASE = [
-  { id: 'kick', name: 'Kick 1', vars: ['Studio', 'Punch', 'Deep', 'Felt', 'Boom', 'Tight', 'Club', 'Dusty', 'Distorted'], vol: .9, pan: 0, verb: .04, lvl: 1, takes: 3, ref: 2, hz: [59, 62, 55, 67, 38, 74, 49, 59, 46] },
-  { id: 'kick2', name: 'Kick 2', syn: 'kick', def: 2, vars: ['Studio', 'Punch', 'Deep', 'Felt', 'Boom', 'Tight', 'Club', 'Dusty', 'Distorted'], vol: .9, pan: 0, verb: .04, lvl: 1, takes: 3, ref: 2, hz: [59, 62, 55, 67, 38, 74, 49, 59, 46] },
-  { id: 'funeral', name: 'Funeral', vars: ['Muffled', 'Long boom', 'Field', 'Timpani'], vol: .85, pan: 0, verb: .35, lvl: 1, takes: 2, hz: [62, 45, 91, 90] },
-  { id: 'snare', name: 'Snare 1', vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217, 205, 231, 219] },
-  { id: 'snare2', name: 'Snare 2', syn: 'snare', def: 1, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217, 205, 231, 219] },
-  { id: 'snare3', name: 'Snare 3', syn: 'snare', def: 3, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [231, 168, 180, 205, 188, 265, 233, 176, 231, 217, 205, 231, 219] },
+  { id: 'kick', name: 'Kick 1', vars: ['Studio', 'Punch', 'Deep', 'Felt', 'Boom', 'Tight', 'Club', 'Dusty', 'Distorted'], vol: .9, pan: 0, verb: .04, lvl: 1, takes: 3, ref: 2, hz: [58.2, 60.9, 53.2, 64.9, 38, 73.7, 49.1, 57.9, 46.1] },
+  { id: 'kick2', name: 'Kick 2', syn: 'kick', def: 2, vars: ['Studio', 'Punch', 'Deep', 'Felt', 'Boom', 'Tight', 'Club', 'Dusty', 'Distorted'], vol: .9, pan: 0, verb: .04, lvl: 1, takes: 3, ref: 2, hz: [58.2, 60.9, 53.2, 64.9, 38, 73.7, 49.1, 57.9, 46.1] },
+  { id: 'funeral', name: 'Funeral', vars: ['Muffled', 'Long boom', 'Field', 'Timpani'], vol: .85, pan: 0, verb: .35, lvl: 1, takes: 2, hz: [61.2, 0, 90.2, 90.2] },
+  { id: 'snare', name: 'Snare 1', vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [0, 0, 180, 204.9, 0, 0, 664.8, 176.3, 0, 0, 0, 0, 218.7] },
+  { id: 'snare2', name: 'Snare 2', syn: 'snare', def: 1, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [0, 0, 180, 204.9, 0, 0, 664.8, 176.3, 0, 0, 0, 0, 218.7] },
+  { id: 'snare3', name: 'Snare 3', syn: 'snare', def: 3, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [0, 0, 180, 204.9, 0, 0, 664.8, 176.3, 0, 0, 0, 0, 218.7] },
   { id: 'rim', name: 'Side stick', vars: ['Cross-stick', 'Rimshot', 'Sticks'], vol: .7, pan: .1, verb: .14, lvl: .6, takes: 3 },
   { id: 'chat', name: 'Closed hat', vars: HATS, vol: .6, pan: .18, verb: .05, lvl: .6, takes: 4, ref: 3 },
   { id: 'ohat', name: 'Open hat', vars: HATS, vol: .55, pan: .18, verb: .08, lvl: .45, takes: 2 },
@@ -600,22 +600,22 @@ const BASE = [
   { id: 'ride', name: 'Ride', vars: ['Ping', 'Bell', 'Wash'], vol: .55, pan: -.3, verb: .1, lvl: .5, takes: 2, st: 1 },
   { id: 'maracas', pre: .006, name: 'Maracas', vars: ['Maraca', 'Egg shaker', 'Cabasa', 'Double'], vol: .6, pan: -.35, verb: .08, lvl: .4, takes: 3, ref: 2 },
   { id: 'tamb', name: 'Tambourine', vars: ['Hit', 'Shake', 'Ring', 'Roll', 'Shake back', 'On the skin', 'Muted', 'Brass', 'Thumb roll', 'Finger tap'], vol: .6, pan: .35, verb: .14, lvl: .45, takes: 3, st: 1 },
-  { id: 'cowbell', name: 'Cowbell', vars: ['Classic', 'Big', 'Small', 'Muted'], vol: .55, pan: .25, verb: .1, lvl: .5, takes: 2, hz: [694, 454, 980, 487] },
-  { id: 'block', name: 'Wood block', vars: ['High', 'Low', 'Temple', 'Claves', 'Log drum'], vol: .65, pan: -.2, verb: .16, lvl: .6, takes: 3, hz: [1331, 813, 632, 2350, 232] },
+  { id: 'cowbell', name: 'Cowbell', vars: ['Classic', 'Big', 'Small', 'Muted'], vol: .55, pan: .25, verb: .1, lvl: .5, takes: 2, hz: [694.4, 0, 981.1, 0] },
+  { id: 'block', name: 'Wood block', vars: ['High', 'Low', 'Temple', 'Claves', 'Log drum'], vol: .65, pan: -.2, verb: .16, lvl: .6, takes: 3, hz: [1390.2, 0, 583.8, 2350.1, 232.2] },
   { id: 'clap', pre: .008, name: 'Claps', vars: ['Studio', 'Analog', 'Crowd', 'Tight'], vol: .7, pan: 0, verb: .2, lvl: .7, takes: 2, st: 1 },
   { id: 'snap', pre: .012, name: 'Snaps', vars: ['Dry', 'Fat', 'Crowd', 'Soft'], vol: .65, pan: -.08, verb: .22, lvl: .55, takes: 2, st: 1 },
   { id: 'stomp', name: 'Stomp', vars: ['Boot', 'Wood floor', 'Crowd'], vol: .85, pan: 0, verb: .12, lvl: 1, takes: 2 },
   { id: 'spoons', name: 'Spoons', vars: ['Clack', 'Double', 'Knee roll', 'Finger rake'], vol: .62, pan: .16, verb: .12, lvl: .62, takes: 3, ref: 2 },
   { id: 'wash', name: 'Washboard', vars: ['Down', 'Up', 'Thimble tap', 'Down and up'], vol: .6, pan: -.18, verb: .08, lvl: .52, takes: 3, ref: 2 },
   { id: 'bones', name: 'Bones', vars: ['Click', 'Triplet', 'Long roll', 'Low pair'], vol: .62, pan: .24, verb: .12, lvl: .6, takes: 3, ref: 2 },
-  { id: 'htom', name: 'High tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .75, pan: .22, verb: .14, lvl: .85, takes: 3, ref: 2, hz: [164, 233, 192, 158] },
-  { id: 'ltom', name: 'Low tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .8, pan: -.22, verb: .14, lvl: .9, takes: 3, ref: 2, hz: [98, 110, 91, 90] },
-  { id: 'hand', name: 'Hand drum', vars: ['Conga', 'Slap', 'Muted', 'Bongo', 'Cajon'], vol: .7, pan: .15, verb: .12, lvl: .75, takes: 3, ref: 2, hz: [216, 335, 226, 464, 80] },
-  { id: 'udu', name: 'Udu', vars: ['Low', 'Open', 'Palm', 'Bend up', 'Bloop', 'Slap', 'Rim', 'Shoulder', 'Fingertip', 'Rub'], vol: .8, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 2, hz: [73, 137, 113, 137, 140, 137, 556, 970, 1424, 0] },
-  { id: 'cajon', name: 'Cajon', vars: ['Bass', 'Full', 'Edge', 'Slap', 'Wires', 'Finger tap', 'Finger roll', 'Heel slide'], vol: .78, pan: 0, verb: .12, lvl: .85, takes: 3, ref: 2, hz: [82, 80, 0, 0, 0, 0, 0, 136] },
-  { id: 'conga', name: 'Conga', vars: ['Quinto', 'Conga', 'Tumba', 'Bass', 'Muted', 'Slap', 'High bongo', 'Low bongo'], vol: .72, pan: 0, verb: .12, lvl: .75, takes: 3, ref: 2, hz: [215, 164, 138, 83, 0, 335, 461, 265] },
-  { id: 'frame', name: 'Frame drum', vars: ['Low', 'Low, muted', 'High', 'High, muted', 'Rim', 'Hand brush', 'Triplet', 'Finger roll'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 3, ref: 2, hz: [94, 94, 226, 226, 0, 0, 94, 0] },
-  { id: 'bell', name: 'Bell', vars: ['Triangle', 'Finger cymbal', 'Tolling bell', 'Chime'], vol: .5, pan: -.12, verb: .3, lvl: .45, hz: [4019, 3171, 220, 1046] },
+  { id: 'htom', name: 'High tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .75, pan: .22, verb: .14, lvl: .85, takes: 3, ref: 2, hz: [162.2, 0, 171.9, 158.1] },
+  { id: 'ltom', name: 'Low tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .8, pan: -.22, verb: .14, lvl: .9, takes: 3, ref: 2, hz: [95.9, 103, 86.5, 90.2] },
+  { id: 'hand', name: 'Hand drum', vars: ['Conga', 'Slap', 'Muted', 'Bongo', 'Cajon'], vol: .7, pan: .15, verb: .12, lvl: .75, takes: 3, ref: 2, hz: [216, 335.1, 0, 461.3, 80.1] },
+  { id: 'udu', name: 'Udu', vars: ['Low', 'Open', 'Palm', 'Bend up', 'Bloop', 'Slap', 'Rim', 'Shoulder', 'Fingertip', 'Rub'], vol: .8, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 2, hz: [73, 136.9, 113, 136.9, 139.6, 0, 554.8, 970.7, 1378.8, 0] },
+  { id: 'cajon', name: 'Cajon', vars: ['Bass', 'Full', 'Edge', 'Slap', 'Wires', 'Finger tap', 'Finger roll', 'Heel slide'], vol: .78, pan: 0, verb: .12, lvl: .85, takes: 3, ref: 2, hz: [83.8, 93.9, 0, 0, 0, 0, 0, 0] },
+  { id: 'conga', name: 'Conga', vars: ['Quinto', 'Conga', 'Tumba', 'Bass', 'Muted', 'Slap', 'High bongo', 'Low bongo'], vol: .72, pan: 0, verb: .12, lvl: .75, takes: 3, ref: 2, hz: [217.7, 165.2, 146, 84.1, 0, 335.1, 462, 264.1] },
+  { id: 'frame', name: 'Frame drum', vars: ['Low', 'Low, muted', 'High', 'High, muted', 'Rim', 'Hand brush', 'Triplet', 'Finger roll'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 3, ref: 2, hz: [95.9, 94.2, 228.1, 536.3, 1180, 0, 94.9, 0] },
+  { id: 'bell', name: 'Bell', vars: ['Triangle', 'Finger cymbal', 'Tolling bell', 'Chime'], vol: .5, pan: -.12, verb: .3, lvl: .45, hz: [4020, 3171.1, 220, 1046] },
   { id: 'laser', name: 'Laser', vars: ['Pew', 'Drop', 'Rise', 'Blip'], vol: .5, pan: 0, verb: .15, lvl: .55 }
 ];
 
@@ -732,6 +732,51 @@ function findTempo(x, sr) {
   return { bpm: Math.round(best * 10) / 10, off: Math.max(0, (first + sh) / fr) };
 }
 
-root.SYN = { LANES, render, impulse, stretch, findTempo, rng, shaped, fallTime, partName, toneOf, touchOf };
+// Work out the home note of a recording: which notes ring and for how long, what the bass and the chords do, and where it starts and comes to rest. n counts up from C, m is 1 for minor, c is how many hundredths of a semitone the recording sits from A = 440, and sure says whether it came well ahead of the next home note.
+function findKey(x, sr) {
+  const D = Math.max(1, Math.round(sr / 11025)), R = sr / D, T = 16 * D + 1, fir = new Float32Array(T); let fs = 0;
+  for (let i = 0; i < T; i++) { const k = i - (T - 1) / 2, a = Math.PI * k * .9 / D; fs += fir[i] = (k ? Math.sin(a) / a : 1) * (.54 - .46 * Math.cos(6.2831853 * i / (T - 1))); }
+  const n = Math.floor((x.length - T) / D); if (n < R) return null; const y = new Float32Array(n); for (let i = 0, p = 0; i < n; i++, p += D) { let s = 0; for (let j = 0; j < T; j++) s += x[p + j] * fir[j]; y[i] = s / fs; }
+  const N = 8192, H = N / 2, hop = Math.max(2048, Math.floor(n / 1400)), win = new Float32Array(N), re = new Float64Array(N), im = new Float64Array(N), cs = new Float64Array(H), sn = new Float64Array(H); for (let i = 0; i < N; i++) win[i] = .5 - .5 * Math.cos(6.2831853 * i / N); for (let i = 0; i < H; i++) { cs[i] = Math.cos(6.283185307 * i / N); sn[i] = -Math.sin(6.283185307 * i / N); }
+  const fft = () => { for (let i = 1, j = 0; i < N; i++) { let b = N >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { let t = re[i]; re[i] = re[j]; re[j] = t; t = im[i]; im[i] = im[j]; im[j] = t; } } for (let L = 2; L <= N; L <<= 1) { const h = L >> 1, st = N / L; for (let i = 0; i < N; i += L) for (let j = 0, k = 0; j < h; j++, k += st) { const a = i + j, b = a + h, ur = re[b] * cs[k] - im[b] * sn[k], ui = re[b] * sn[k] + im[b] * cs[k]; re[b] = re[a] - ur; im[b] = im[a] - ui; re[a] += ur; im[a] += ui; } } };
+  const lo = Math.ceil(60 * N / R), hi = Math.min(H - 2, Math.floor(2200 * N / R)), mag = new Float64Array(H), F = []; let top = 0;
+  for (let p = 0; p + N <= Math.max(n, N); p += hop) {
+    let e = 0; for (let i = 0; i < N; i++) { const v = p + i < n ? y[p + i] : 0; re[i] = v * win[i]; im[i] = 0; e += re[i] * re[i]; } e = Math.sqrt(e / N); fft(); for (let i = lo - 2; i <= hi + 2 && i < H; i++) mag[i] = Math.hypot(re[i], im[i]);
+    let mx = 0; for (let i = lo; i <= hi; i++) if (mag[i] > mx) mx = mag[i]; const P = []; for (let i = lo; i <= hi; i++) { const a = mag[i - 1], b = mag[i], c = mag[i + 1]; if (b <= a || b < c || b < mx * .02) continue; let s = 0, q = 0; for (let j = Math.max(lo, i - 14); j <= Math.min(hi, i + 14); j++) if (Math.abs(j - i) > 3) { s += mag[j]; q++; } if (b < 2.2 * s / q) continue; const la = Math.log(a + 1e-12), lb = Math.log(b + 1e-12), lc = Math.log(c + 1e-12), d = .5 * (la - lc) / (la - 2 * lb + lc); P.push([69 + 12 * Math.log2((i + d) * R / N / 440), Math.sqrt(b / mx)]); }
+    F.push({ e, P }); if (e > top) top = e;
+  }
+  const loud = F.filter(f => f.e > top * .03 && f.P.length); if (!loud.length) return null;
+  let a = 0, b = 0, ww = 0; for (const f of loud) for (const [m, w] of f.P) if (m > 45) { const u = 6.283185307 * m; a += w * w * Math.cos(u); b += w * w * Math.sin(u); ww += w * w; } const c = Math.atan2(b, a) / 6.283185307, hold = Math.hypot(a, b) / (ww || 1); if (hold < .16) return null;   // notes line up with one tuning. Talk and hiss don't
+  // each peak could be a note, or the 2nd to 5th overtone of a lower one, so it votes for all of them
+  const OV = [[0, 1], [12, .5], [19.02, .35], [24, .2], [27.86, .12]], chroma = fr => { const v = new Float64Array(12); for (const [m, w] of fr.P) for (const [h, g] of OV) { const z = m - c - h, k = Math.round(z), d = z - k; if (z > 34 && Math.abs(d) < .4) v[(k % 12 + 12) % 12] += w * g * Math.pow(Math.cos(Math.PI * d), 2); } let s = 0; for (const q of v) s += q; if (s) for (let i = 0; i < 12; i++) v[i] /= s; return v; };
+  const bassOf = fr => { const v = new Float64Array(12), L = fr.P.filter(q => q[0] < 57 && q[1] > .3).sort((p, q) => p[0] - q[0])[0]; if (L) v[((Math.round(L[0] - c)) % 12 + 12) % 12] = L[1]; return v; };
+  const all = new Float64Array(12), bass = new Float64Array(12), end = new Float64Array(12), start = new Float64Array(12), chords = new Float64Array(24), last = loud.length, tail = Math.max(1, Math.round(3.5 * R / hop)); const V = loud.map(chroma); loud.forEach((f, i) => { const w = Math.sqrt(f.e / top), v = V[i], l = bassOf(f); for (let k = 0; k < 12; k++) { all[k] += v[k] * w; bass[k] += l[k] * w; if (i >= last - tail) end[k] += v[k] + l[k]; if (i < tail) start[k] += v[k] + l[k]; }
+    const z = new Float64Array(12); for (let j = Math.max(0, i - 2); j <= Math.min(last - 1, i + 2); j++) { const q = V[j]; for (let k = 0; k < 12; k++) z[k] += q[k]; } let bs = -1, bk = 0, nr = 0; for (const q of z) nr += q * q; for (let r = 0; r < 12; r++) for (let m = 0; m < 2; m++) { const s = z[r] + .9 * z[(r + (m ? 3 : 4)) % 12] + .95 * z[(r + 7) % 12] + .15 * z[r] + .6 * l[r]; if (s > bs) { bs = s; bk = r * 2 + m; } } chords[bk] += w; });
+  const unit = v => { let s = 0; for (const q of v) s += q; return v.map(q => s ? q / s : 0); }, A = unit(all), B = unit(bass), E = unit(end), O = unit(start), K = unit(chords);
+  const PRO = [[.748, .06, .488, .082, .67, .46, .096, .715, .104, .366, .057, .4], [.712, .084, .474, .618, .049, .46, .105, .747, .404, .067, .133, .33]], L = [];
+  for (let r = 0; r < 12; r++) for (const m of [0, 1]) {
+    const p = PRO[m], th = (r + (m ? 3 : 4)) % 12, f = (r + 7) % 12, q = (r + 5) % 12, rest = v => v[r] + .8 * v[f] + .6 * v[th], ch = (d, o) => K[(r + d) % 12 * 2 + o]; let ma = 0, mp = 0, s = 0, u = 0, w = 0; for (let i = 0; i < 12; i++) { ma += A[i] / 12; mp += p[i] / 12; } for (let i = 0; i < 12; i++) { const g = A[(i + r) % 12] - ma, z = p[i] - mp; s += g * z; u += g * g; w += z * z; }
+    L.push({ n: r, m, s: s / Math.sqrt(u * w || 1) + .3 * B[r] + .1 * B[f] + .9 * rest(E) + .8 * rest(O) + .5 * ch(0, m) + .2 * (K[f * 2] + (m ? .5 * K[f * 2 + 1] : 0)) + .5 * (K[q * 2 + m] + .5 * K[q * 2 + 1 - m]) + .5 * (m ? ch(10, 0) + ch(8, 0) : ch(9, 1) + .5 * ch(2, 1)) });
+  }
+  L.sort((p, q) => q.s - p.s); const top1 = L[0], alt = []; for (const q of L) if (q.n !== top1.n && !alt.some(z => z.n === q.n) && alt.length < 3) alt.push({ n: q.n, m: q.m });
+  return { n: top1.n, m: top1.m, c: Math.round(c * 100), sure: hold > .35 && top1.s - L.find(q => q.n !== top1.n).s > .3, alt };
+}
+
+// The steady note in one recorded sound, in Hz, or 0 if it doesn't hold one. A hum or a string repeats itself exactly, so look for that first. A drum doesn't, so look next for one tone standing clear of the rest.
+function findNote(x, sr) {
+  const D = Math.max(1, Math.round(sr / 11025)), R = sr / D, n = Math.floor(x.length / D); if (n < R * .05) return 0; const y = new Float32Array(n); let top = 0, at = 0; for (let i = 0; i < n; i++) { let s = 0; for (let j = 0; j < D; j++) s += x[i * D + j]; y[i] = s / D; const v = Math.abs(y[i]); if (v > top) { top = v; at = i; } } if (top < 1e-4) return 0;
+  const from = Math.min(at + Math.round(R * (n > R * .3 ? .045 : .012)), n >> 1), W = 512, far = Math.floor(R / 34), got = []; let all = 0;
+  for (let p = from; p + W + far < n && p < from + R * 2; p += 256) {
+    let e = 0; for (let i = 0; i < W; i++) e += y[p + i] * y[p + i]; if (e < top * top * W * 2e-4) continue; all += e; const z = new Float32Array(far + 1); for (let l = 4; l <= far; l++) { let c = 0, q = 0; for (let i = 0; i < W; i++) { const b = y[p + i + l]; c += y[p + i] * b; q += b * b; } z[l] = c / Math.sqrt(e * q || 1); }
+    let l = 4; while (l < far && z[l] > 0) l++; let hi = 0; for (let i = l; i < far; i++) if (z[i] > hi) hi = z[i]; if (hi < .86) continue; while (l < far - 1 && !(z[l] > hi * .93 && z[l] >= z[l - 1] && z[l] > z[l + 1])) l++; if (l >= far - 1) continue; const a = z[l - 1], b = z[l], c = z[l + 1]; got.push([R / (l + .5 * (a - c) / (a - 2 * b + c || 1)), e]);
+  }
+  const N = 8192, m = new Float64Array(N / 2), len = Math.min(n - from, N), lo = Math.ceil(34 * N / R), hi2 = Math.min(N / 2 - 1, Math.floor(2600 * N / R)); if (len < R * .03) return 0; let b = lo, sum = 0; const u = new Float32Array(len); for (let i = 0; i < len; i++) u[i] = y[from + i] * (.5 + .5 * Math.cos(3.14159265 * i / len));
+  for (let q = lo; q < hi2; q++) { let re = 0, im = 0; const w = 6.283185307 * q / N, cw = 2 * Math.cos(w); let s1 = 0, s2 = 0; for (let i = 0; i < len; i++) { const s0 = u[i] + cw * s1 - s2; s2 = s1; s1 = s0; } re = s1 - s2 * Math.cos(w); im = s2 * Math.sin(w); m[q] = re * re + im * im; sum += m[q]; if (m[q] > m[b]) b = q; }
+  got.sort((a, b) => a[0] - b[0]); const held = got.reduce((s, g) => s + g[1], 0); if (got.length && held > all * .5) { const mark = f => { let s = 0; for (const g of got) if ((s += g[1]) >= held * f) return g[0]; return got[got.length - 1][0]; }; const f = mark(.5), near = h => { let s = 0; for (let q = Math.max(lo, Math.floor(f * h * .965 * N / R)); q <= Math.min(hi2, f * h * 1.036 * N / R); q++) s += m[q]; return s; }; if (Math.log2(mark(.75) / mark(.25)) * 1200 < 120 && near(1) + near(2) > sum * .3) return f; }   // its own note or the octave above has to be there, or it's only a coincidence
+  let e = 0; for (let q = Math.floor(b * .965); q <= b * 1.036; q++) e += m[q]; const side = []; for (let q = Math.max(lo, Math.floor(b * .8)); q <= Math.min(hi2, b * 1.25); q++) if (q < b * .93 || q > b * 1.07) side.push(m[q]); side.sort((p, q) => p - q);
+  return side.length && e / sum > .28 && m[b] > 14 * (side[side.length >> 1] || 1e-12) ? b * R / N : 0;
+}
+
+root.SYN = { LANES, render, impulse, stretch, findTempo, findKey, findNote, rng, shaped, fallTime, partName, toneOf, touchOf };
 if (typeof module !== 'undefined') module.exports = root.SYN;
 })(typeof self !== 'undefined' ? self : globalThis);

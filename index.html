@@ -253,6 +253,8 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 .sets{display:grid;gap:8px}@media(min-width:560px){.sets{grid-template-columns:1fr 1fr}}.try{display:grid;grid-template-columns:1fr 1fr;gap:8px}.try button{min-height:62px;font-size:20px;line-height:1.1;background:url(grain.webp) 0 0/300px,linear-gradient(#74502d,#553819);border:1px solid #1b0f07;border-radius:8px;box-shadow:inset 0 1px 0 #ffdfa840,inset 0 -4px 0 #0005,0 2px 3px #0008;text-shadow:0 1px 2px #000;touch-action:manipulation;-webkit-user-select:none;user-select:none}.try button.lit{background:linear-gradient(#ffdc8c,#d89f3f);color:#2b1a00;text-shadow:none}
 #pad.many:not(.nobx) .pd>[data-id]{justify-content:flex-end!important;padding-bottom:10px!important;font-size:22px}#pad.many .pd>[data-id] small{font-size:15px}#pad.many .bx{top:4px;right:4px;height:30px}
 #nopads:not([hidden]){display:flex;align-items:center;gap:10px;background:#e8d7ad;color:#2a180c;border-radius:9px;padding:8px 8px 8px 13px}#nopads p{margin:0;color:inherit;line-height:1.25}#nopads button{flex:none}details.card>.r>span.x{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}
+/* tuning a drum to the song */
+#fitb{display:grid;gap:8px;margin:2px 0 6px}#fitb .r{flex-wrap:nowrap}.two{min-height:54px;padding:4px 6px;line-height:1.1}.two small{display:block;margin-top:3px;font:500 13px/1.1 Barlow,system-ui,sans-serif;color:var(--mut);white-space:nowrap}.two[aria-pressed=true] small{color:#4b321b}.twelve{display:grid;grid-template-columns:repeat(6,1fr);gap:7px}.twelve button{min-width:0;padding:0}
 /* how new hits land, in a voice's window */
 .hits{display:grid;gap:5px}.hits>span{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}.hits .seg button,details .seg [data-mk]{padding:0 4px}details .seg{margin:0 14px 12px}details .sls{margin:0 14px 12px}
 @media(max-height:480px) and (min-width:560px){#pbar button{min-height:40px}}
@@ -309,6 +311,7 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 
 <dialog id="d-voice"><div class="sh" id="voice"></div></dialog>
 <dialog id="d-menu"><div class="sh" id="menub"></div></dialog>
+<dialog id="d-home"><div class="sh" id="home"></div></dialog>
 <dialog id="d-start"><div class="sh" id="startb"></div></dialog>
 <dialog id="d-own"><div class="sh" id="ownb"></div></dialog>
 <dialog id="d-pick"><div class="sh" id="pickb"></div></dialog>

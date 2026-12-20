@@ -2,7 +2,7 @@
 
 A drum machine farted out in an obsessive manic stupor. Enjoy!
 
-It runs in the browser on your phone. It starts with five empty slots. Tap one, pick a voice, and build from there. It has 53 built-in drum voices (an udu, spoons, a washboard and bones among them), full-screen pads you arrange yourself, pad sets that load a whole drum or kit at once, rolls you set drum by drum, a shaker you play by shaking the phone, effects for one voice or several at once, drums made from your own recordings, attack, pitch drop and a dial that fits each drum, one sound played as notes, a count-in, a Record button for pad taps or your guitar or voice, Free record for playing with no bars at all, a song track to build beats over, MP3 export and a manual you can play. It works with no signal once it has been opened.
+It runs in the browser on your phone. It starts with five empty slots. Tap one, pick a voice, and build from there. It has 53 built-in drum voices (an udu, spoons, a washboard and bones among them), full-screen pads you arrange yourself, pad sets that load a whole drum or kit at once, rolls you set drum by drum, a shaker you play by shaking the phone, effects for one voice or several at once, drums made from your own recordings, attack, pitch drop and a dial that fits each drum, one sound played as notes, a home-note finder that tunes a drum to your song in one tap, a count-in, a Record button for pad taps or your guitar or voice, Free record for playing with no bars at all, a song track to build beats over, MP3 export and a manual you can play. It works with no signal once it has been opened.
 
 ## Keep it on your phone
 
