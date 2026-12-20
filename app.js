@@ -102,7 +102,7 @@ function groove(g) {
 function tile(hits, from, to) { const o = {}; for (const id in hits) { const t = {}; for (const k in hits[id]) { const b = Math.floor(k / BAR); if (b < from) for (let m = b; m < to; m += from) t[m * BAR + k % BAR] = [...hits[id][k]]; } if (Object.keys(t).length) o[id] = t; } return o; }   // the first bars, repeated to a new length
 // How a voice is hit, and how its sound is shaped: att, the swell in (0 to 1). drop, semitones above its pitch that it starts. pdec, how long that takes to fall (-1 to 1, 0 is its own time).
 // fine, hundredths of a semitone on top of Pitch. hard, how hard it's struck (-1 felt to 1 a hard stick). grit, how dirty (0 to 1). part, the dial that's different on every drum. hit, its own strength for new hits, or 0 to use the grid's. soft and acc, those two next to a normal hit. gap and lead, a flam's first stroke: seconds ahead, and how loud.
-const SHAPE = { fine: 0, hard: 0, grit: 0, att: 0, drop: 0, pdec: 0, part: 1, hit: 0, soft: .47, acc: 1.53, gap: .03, lead: .4 }, LIMS = { fine: [-50, 50], hard: [-1, 1], grit: [0, 1], att: [0, 1], drop: [-24, 36], pdec: [-1, 1], part: [0, 2], soft: [.1, 1], acc: [1, 2.5], gap: [.01, .09], lead: [.1, 1] };
+const SHAPE = { fine: 0, hard: 0, grit: 0, att: 0, drop: 0, pdec: 0, part: 1, hit: 0, soft: .47, acc: 1.53, gap: .03, lead: .4, trail: 0, fade: .6 }, LIMS = { fine: [-50, 50], hard: [-1, 1], grit: [0, 1], att: [0, 1], drop: [-24, 36], pdec: [-1, 1], part: [0, 2], soft: [.1, 1], acc: [1, 2.5], gap: [.01, .09], lead: [.1, 1], trail: [0, 3], fade: [0, 1] };
 // What a finger on its pad does. tap, one hit (0) or a roll straight away, at this spacing in 48ths of a 1/4 note. tapn, how many hits a quick tap gives, or 0 for the usual. hold, the spacing while it's held, 0 for none, or -1 to do what Set up says.
 const TOUCHED = { tap: 0, tapn: 0, hold: -1 }, SPEEDS = [[24, '1/8'], [16, '1/8 triplets'], [12, '1/16'], [8, '1/16 triplets'], [6, '1/32']], SPACES = SPEEDS.map(x => x[0]), BURST = { 24: 2, 16: 3, 12: 4, 8: 3, 6: 4 }, speedName = z => (SPEEDS.find(x => x[0] === z) || [0, 'Off'])[1];
 const swell = v => .3 * v * v, slower = v => Math.pow(8, v);   // seconds, and how many times longer
@@ -202,7 +202,7 @@ const LAG = .012;                                             // the two compres
 const heard = () => ctx.currentTime - (ctx.outputLatency || ctx.baseLatency || 0) - LAG;
 
 const bufs = {};
-const reelIn = fetch('porch.wav').then(r => r.ok ? r.arrayBuffer() : null).then(ab => { if (ab && ab.byteLength > 44) SYN.thread(new Int16Array(ab, 44, (ab.byteLength - 44) >> 1)); }).catch(() => {});   // the real spoons and bottles. Until it's in, and if it never comes, those voices play a made-up version
+const reelIn = fetch('porch.wav').then(r => r.ok ? r.arrayBuffer() : null).then(ab => { if (ab && ab.byteLength > 44) SYN.thread(new Int16Array(ab, 44, (ab.byteLength - 44) >> 1)); }).catch(() => {});   // the real snares, spoons and bottles. Until it's in, and if it never comes, those voices play a made-up version
 const own = new Map;                                          // sound key -> { rate, pcm }
 function even(takes, ref) {                                    // takes should differ in grain and not in loudness, or a steady beat gets a limp. Each is matched to the ones the voice was mixed with
   if (takes.length < 2) return; const pw = takes.map(a => { let e = 0; for (let c = 0; c < a.numberOfChannels; c++) { const d = a.getChannelData(c), n = Math.min(d.length, a.sampleRate * .15 | 0); for (let i = 0; i < n; i++) e += d[i] * d[i]; } return e; }), want = pw.slice(0, ref).reduce((a, b) => a + b, 0) / Math.min(ref, takes.length);
@@ -221,8 +221,8 @@ function voice(id) {
     });
     return bufs[id] = { key, takes, n: 0 };
   }
-  const takes = [], many = SYN.rolling() && SYN.takesOf(l.src || id, t.v) || l.takes || 1; for (let i = 0; i < many; i++) { const ch = render(l.src || id, t.v, { sr: ctx.sampleRate, tune, decay: t.dec, seed: i + 1 + (l.syn ? 10 : 0), ...form }), a = ctx.createBuffer(ch.length, Math.max(...ch.map(c => c.length)), ctx.sampleRate); ch.forEach((c, j) => a.copyToChannel(c, j)); takes.push(a); } even(takes, l.ref || 1);
-  return bufs[id] = { key, takes, n: 0 };
+  const takes = [], lay = SYN.rolling() && SYN.layers(l.src || id, t.v), many = SYN.rolling() && SYN.takesOf(l.src || id, t.v, true) || l.takes || 1; for (let i = 0; i < many; i++) { const ch = render(l.src || id, t.v, { sr: ctx.sampleRate, tune, decay: t.dec, seed: i + 1 + (l.syn && !lay ? 10 : 0), ...form }), a = ctx.createBuffer(ch.length, Math.max(...ch.map(c => c.length)), ctx.sampleRate); ch.forEach((c, j) => a.copyToChannel(c, j)); takes.push(a); } if (!lay) even(takes, l.ref || 1);
+  return bufs[id] = { key, takes, n: 0, lay };
 }
 const irs = {};
 function ir() { const k = S.fx.type + S.fx.size.toFixed(2); if (irs.k !== k) { const c = impulse(S.fx.type, S.fx.size, ctx.sampleRate), b = ctx.createBuffer(2, c[0].length, ctx.sampleRate); b.copyToChannel(c[0], 0); b.copyToChannel(c[1], 1); irs.k = k; irs.b = b; } return irs.b; }
@@ -292,14 +292,15 @@ function strikes(id, t, lv, pitch, loose, now, counters, emit, push = 1) {
   const b = voice(id), L = lane(id);
   if (!b || !b.takes.length) return false;
   const start = Math.max(now, t - (L.pre || 0) - (counters ? F.wet ? ownLag(id) : 0 : fxLag(id)));
-  const T = S.tracks[id], feel = L.own ? null : SYN.touchOf(L.src || id, T.v), tint = k => feel ? { f: feel[0], db: k < 0 ? feel[1] * Math.min(1.4, -k) : feel[2] * Math.min(1.6, k) } : null;   // harder is brighter, softer is duller
+  const T = S.tracks[id], feel = L.own ? null : SYN.touchOf(L.src || id, T.v), q1 = b.lay ? .4 : 1, tint = k => feel ? { f: feel[0], db: q1 * (k < 0 ? feel[1] * Math.min(1.4, -k) : feel[2] * Math.min(1.6, k)) } : null;   // harder is brighter, softer is duller. A drum recorded soft and hard has most of that in it already
   function add(time, level, variation, colour) {
     const take = counters ? (counters[id] || 0) : b.n;
-    const on = 1 + (push !== 1 && b.takes.length > 2 ? Math.floor(Math.random() * (b.takes.length - 1)) : 0);   // in a roll the takes come in no set order, but never the same one twice running
+    const w = !b.lay ? 0 : level < NORMAL * .66 ? 1 : level > NORMAL * 1.22 ? 2 : 0, from = w ? w > 1 ? b.lay[0] + b.lay[1] : b.lay[0] : 0, many = b.lay ? b.lay[w] : b.takes.length;   // recorded drums have soft strokes and hard ones of their own
+    const on = 1 + (push !== 1 && many > 2 ? Math.floor(Math.random() * (many - 1)) : 0);   // in a roll the takes come in no set order, but never the same one twice running
     if (counters) counters[id] = take + on;
     else b.n += on;
-    emit({ time, buffer: b.takes[take % b.takes.length],
-      rate: Math.pow(2, pitch / 12) * (1 + (Math.random() - .5) * .016 * variation + (push === 1 ? 0 : (push - 1) * .02 + (Math.random() - .5) * (b.takes.length < 2 ? .014 : .007))),
+    emit({ time, buffer: b.takes[from + take % many],
+      rate: Math.pow(2, pitch / 12) * (1 + (Math.random() - .5) * .016 * variation + (push === 1 ? 0 : (push - 1) * .02 + (Math.random() - .5) * (many < 2 ? .014 : .007))),
       gain: level * (1 + (Math.random() - .5) * .5 * variation), tint: colour });
   }
   if (lv === 4) add(Math.max(now, start - T.gap), .85 * T.lead, 0, tint(-(1 - T.lead) / .6));
@@ -399,19 +400,33 @@ let justPlayed = new WeakMap(), padTakeLast = null;
 const E = { on: false, log: [], segments: [] }, LOOK = .13; let G = null;
 // Rolls, the way a person plays them. Two hands take turns, and one is a little weaker and later. Strokes lean on the beat, start light and build, and wander.
 // Past about 15 a second one hand after the other can't keep up, so each hand bounces its stick and the second bounce is softer and comes early.
+// A roll also has a shape. Snares land the first stroke hard and the rest trail away, as a stick left to bounce does. Others can do that too, or build up, in their options.
+const rollShape = id => { const t = S.tracks[id], l = lane(id); return t && t.trail || (l && kin(l) === 'snare' ? 1 : 3); };   // 1 trails off, 2 builds up, 3 stays level
+const opening = (id, lv) => S.rollFeel && rollShape(id) !== 3 ? swellOf(id, { k: 0, gap: .1, loud: lv > 2 }, S.rollFeel) : 1;   // the touch that starts a roll is its first stroke
+function swellOf(id, r, F) {                                   // how hard stroke r.k of r.len lands, with 1 an ordinary hit. A pad held down has no r.len, so it goes by how long it's been
+  const D = S.tracks[id].fade * Math.min(1, F / .6), lo = Math.max(.14, 1 - .95 * D), top = 1 + (r.loud ? .1 : .5) * D, k = r.k, build = rollShape(id) === 2, x = r.len ? r.len > 1 ? k / (r.len - 1) : 0 : 1 - Math.exp(-k * r.gap / .7);
+  if (build) return lo + (top - lo) * Math.pow(x, 1.3); if (!k) return top;
+  const a = 1 - .35 * D, y = !r.len ? 1 - Math.exp(-(k - 1) * r.gap / Math.max(.28, r.gap * 1.6)) : r.len > 2 ? Math.pow((k - 1) / (r.len - 2), .85) : .4; return a * Math.pow(lo / a, y);
+}
 const bell1 = () => Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(6.2832 * Math.random()), PLAYED = {}, HELD = {};   // what each pair of hands was last doing: the beat's own, and yours on the pads
-function stroke(hands, id, t, r) {                            // r: gap, seconds between strokes. beat, 2 on a beat and 1 halfway. exact, whether the timing is the machine's to loosen
+function stroke(hands, id, t, r) {                            // r: gap, seconds between strokes. beat, 2 on a beat and 1 halfway. exact, whether the timing is the machine's to loosen. k and len, which stroke of how many. loud, if it's an accent already
   const F = S.rollFeel; if (!F) return [0, 1]; let m = hands[id]; if (!m || t < m.t || t - m.t > Math.max(.3, r.gap * 2.6)) m = hands[id] = { n: 0, drift: bell1() * .5, arm: bell1() * .5 };
-  m.drift = m.drift * .8 + bell1() * .6; m.arm = m.arm * .82 + bell1() * .57; const bounces = r.gap < .068, left = (bounces ? m.n >> 1 : m.n) & 1, second = bounces && m.n & 1, quick = clamp((.2 - r.gap) / .1, .35, 1);   // slow triplets are played with more care than fast ones
-  const push = 1 + F * (.06 + (r.beat === 2 ? .3 : r.beat ? .1 : 0) - (left ? .25 : 0) - (second ? .3 : 0) - .34 * Math.exp(-m.n / 2) + .12 * m.arm + .08 * bell1()) * (.7 + .3 * quick);
-  const late = F * r.gap * (.035 * m.drift + .03 * bell1() + (left ? .045 : 0) - (second ? .07 : 0)); m.n++; m.t = t; return [r.exact ? clamp(late, -.014, .014) : 0, clamp(push, .4, 1.4)];
+  const shaped = r.k >= 0 && rollShape(id) !== 3 && S.tracks[id].fade > 0; m.drift = m.drift * .8 + bell1() * .6; m.arm = m.arm * .82 + bell1() * .57; const bounces = r.gap < .068, left = (bounces ? m.n >> 1 : m.n) & 1, second = bounces && m.n & 1, quick = clamp((.2 - r.gap) / .1, .35, 1);   // slow triplets are played with more care than fast ones
+  const push = shaped ? swellOf(id, r, F) * (1 + F * (r.k ? (r.beat === 2 ? .16 : r.beat ? .05 : 0) - (left ? .14 : 0) - (second ? .2 : 0) + .08 * m.arm + .07 * bell1() : .04 * bell1())) : 1 + F * (.06 + (r.beat === 2 ? .3 : r.beat ? .1 : 0) - (left ? .25 : 0) - (second ? .3 : 0) - .34 * Math.exp(-m.n / 2) + .12 * m.arm + .08 * bell1()) * (.7 + .3 * quick);
+  const late = F * r.gap * (.035 * m.drift + .03 * bell1() + (left ? .045 : 0) - (second ? .07 : 0)); m.n++; m.t = t; return [r.exact ? clamp(late, -.014, .014) : 0, shaped ? clamp(push, .1, 1.45) : clamp(push, .4, 1.4)];
 }
 const rolled = n => !!(n.tap && n.tap[4] & 2);
-function markRolls(list, sec, N, B) {                         // one voice's notes in a bar, in order. Three or more a 1/16 triplet apart or closer are a roll. So is anything you rolled on a pad, however slow
+function markRolls(list, sec, N, B, next) {                         // one voice's notes in a bar, in order. Three or more a 1/16 triplet apart or closer are a roll. So is anything you rolled on a pad, however slow
   const near = (a, b) => { const g = b.ph - a.ph; return g > .2 && (g <= 2.84 || rolled(a) && rolled(b) && g * sec < .6 || !!(a.tap && a.tap[4] & 1) && g * sec < .11); };
   for (let i = 0, j; i < list.length; i = j + 1) {
     j = i; while (j + 1 < list.length && near(list[j], list[j + 1])) j++; const n = j - i + 1; if (n < 2 || n === 2 && !rolled(list[i]) && list[i].ph > 2.84 && list[j].ph < N - 2.84) continue;   // a roll that spills over the bar line counts on both sides
     for (let k = i; k <= j; k++) { const x = list[k], at = ((x.ph + .3) % B) - .3; x.roll = { gap: (k < j ? list[k + 1].ph - x.ph : x.ph - list[k - 1].ph) * sec, beat: at < .3 ? 2 : Math.abs(at - B / 2) < .3 ? 1 : 0, exact: x.exact }; }
+    if (!next || rollShape(list[i].id) === 3) continue;
+    // Its shape runs over the whole roll, past a bar line if need be. An accent partway through starts it again.
+    const run = list.slice(i, j + 1); let at = 0;
+    for (let d = -1, more = i === 0; more && d > -MAXL; d--) { const L = next(d); let q = L.length; while (q && near(L[q - 1], run[0])) { run.unshift(L[--q]); at++; } more = L.length > 0 && !q; }
+    for (let d = 1, more = j === list.length - 1; more && d < MAXL; d++) { const L = next(d); let q = 0; while (q < L.length && near(run[run.length - 1], L[q])) run.push(L[q++]); more = L.length > 0 && q === L.length; }
+    for (let a = 0, b; a < run.length; a = b) { b = a + 1; while (b < run.length && !(run[b].h[0] > 2 && run[b - 1].h[0] < 3)) b++; const n = b - a, pick = n < 3 && b < run.length; for (let k = a; k < b; k++) { const o = run[k].roll; if (k >= at && k <= at + j - i && o) { if (!pick) { o.k = k - a; o.len = n; } o.loud = run[k].h[0] > 2; } } }   // one or two light strokes just ahead of an accent lead into it, and aren't a roll of their own
   }
 }
 const played = (note, t, hands) => note.roll ? stroke(hands, note.id, t, note.roll) : [0, 1];
@@ -423,12 +438,18 @@ function barNotes(bar) {
   const notes = [], N = steps(), base = pageAt(bar) * BAR, start = barF(bar), duration = barF(bar + 1) - start;
   const lanes = S.pats[p].hits;
   for (const id in lanes) {
-    const first = notes.length;
+    const own1 = laneNotes(id, lanes[id], base, N); if (S.rollFeel && own1.length > 1) markRolls([...own1].sort((a, b) => a.ph - b.ph), duration / N / speed(), N, beat(), d => { const q = base + d * BAR; return q < 0 || q >= S.pats[p].bars * BAR ? [] : laneNotes(id, lanes[id], q, N).map(x => ({ ...x, ph: x.ph + d * N })).sort((a, b) => a.ph - b.ph); });
+    for (const x of own1) { x.time = start + duration * x.ph / N; if (x.tap) x.early = x.ph < 0 ? -duration * x.ph / N : 0; notes.push(x); }
+  }
+  return notes.sort((a, b) => a.time - b.time);
+}
+function laneNotes(id, cells, base, N) {
+  const notes = [];
     for (let s = 0; s < N; s++) {
-      const h = lanes[id][base + s];
+      const h = cells[base + s];
       if (!h) continue;
       if (!h[3]) {
-        const ph = when(s, h[2]); notes.push({ id, h, ph, exact: true, time: start + duration * ph / N });
+        notes.push({ id, h, ph: when(s, h[2]), exact: true });
         continue;
       }
       for (const tap of h[3]) {
@@ -436,12 +457,10 @@ function barNotes(bar) {
         // A tap just ahead of the bar line belongs to beat 1 of the bar it was reaching for, so beat 1 may
         // sound a little before its bar starts. `early` is how much, and whoever plays the notes looks ahead for it.
         const phase = clamp(raw + (target - raw) * (tap[4] & 1 ? 0 : S.padSnap), s ? 0 : -AHEAD, N - .000001);
-        notes.push({ id, h: [tap[1], tap[2]], tap, ph: phase, exact: !!(tap[4] & 2) || !tap[4] && Math.abs(phase - target) < .05, time: start + duration * phase / N, early: phase < 0 ? -duration * phase / N : 0 });
+        notes.push({ id, h: [tap[1], tap[2]], tap, ph: phase, exact: !!(tap[4] & 2) || !tap[4] && Math.abs(phase - target) < .05 });
       }
     }
-    if (S.rollFeel && notes.length - first > 1) markRolls(notes.slice(first).sort((a, b) => a.ph - b.ph), duration / N / speed(), N, beat());
-  }
-  return notes.sort((a, b) => a.time - b.time);
+  return notes;
 }
 function seg(T, f) { // start the song file at file time f, at clock time T
   if (E.src) { try { E.srcg.gain.setTargetAtTime(0, T, .004); E.src.stop(T + .03); } catch (e) {} E.src = null; }
@@ -1157,6 +1176,7 @@ function frame() {
 function lit(id, n = 0) { const b = ui.set === 4 ? noteLane().id === id && $('pad').querySelector(`[data-n="${n}"]`) : $('pad').querySelector(`[data-id="${id}"]`); if (!b) return; b.classList.add('lit'); clearTimeout(b._t); b._t = setTimeout(() => b.classList.remove('lit'), 110); }
 
 // ---------- voice sheet ----------
+const ROLLS = ['', 'Trail off', 'Build up', 'Stay level'], ROLLSAY = ['', 'The first one lands hard and the rest fall away. Put an accent partway through to hit it again.', 'They start light and the last one lands hardest.', 'No one hit stands out, apart from a small lean on the beat.'];
 function drawVoice() {
   const l = lane(ui.lane), t = S.tracks[l.id], k = 'tracks.' + l.id + '.', hp = ui.pitch[l.id] || 0, b = clamp(ui.vb, 0, nbars() - 1), j = S.rack.indexOf(l.id), fam = family(l);
   const more = (key, title, note, body) => `<details class="card" data-k="${key}"${ui.open.has(key) ? ' open' : ''}><summary><h3>${title}</h3>${note ? `<span>${note}</span>` : ''}</summary>${body}</details>`;
@@ -1166,6 +1186,7 @@ function drawVoice() {
   ${more('touch', 'On the pads', t.tap ? speedName(t.tap) + ' on touch' : t.hold < 0 ? '' : t.hold ? 'Rolls in ' + speedName(t.hold) : 'No roll', `<div class="sl"><span>When you touch it</span></div>${chips('tap', [[0, 'One hit'], ...SPEEDS.slice(1)], t.tap)}${t.tap ? `<div class="sl"><span>A quick tap plays</span></div>${chips('tapn', [2, 3, 4, 6, 8, 12].map(n => [n, n]), t.tapn || BURST[t.tap])}<p>It starts the moment you touch it. Keep your finger down and it carries on until you let go.</p>` : `<div class="sl"><span>When you hold it</span></div>${chips('hold', [[-1, S.roll ? 'Like the rest (' + speedName(S.roll) + ')' : 'Like the rest (off)'], [0, 'No roll'], ...SPEEDS], t.hold)}<p>Like the rest follows Hold a pad to roll, in Set up.</p>`}`)}
   <div class="sls">${slide('Volume', k + 'vol', 0, 1.5, .01)}${slide('Pitch', k + 'tune', -24, 24, l.id === 'funeral' ? .5 : 1)}${slide('Fine tune', k + 'fine', -50, 50, 1)}<div id="fitb">${fitHTML(l.id)}</div>${slide('Length', k + 'dec', .2, 3, .05)}${slide('Tone', k + 'tone', -1, 1, .02)}${slide('Attack hardness', k + 'hard', -1, 1, .02)}${slide('Attack time', k + 'att', 0, 1, .02)}${slide('Pitch drop amount', k + 'drop', -24, 36, 1)}${slide('Pitch drop time', k + 'pdec', -1, 1, .02)}${slide('Drive / grit', k + 'grit', 0, 1, .01)}${slide(l.own ? 'Snap' : SYN.partName(l.src || l.id), k + 'part', 0, 2, .02)}${slide('Reverb', k + 'verb', 0, 1, .01)}${slide('Pan', k + 'pan', -1, 1, .02)}</div>
   ${more('str', 'Soft, accent and flam', '', `<div class="sls">${slide('Soft hits', k + 'soft', ...LIMS.soft, .01)}${slide('Accents', k + 'acc', ...LIMS.acc, .01)}${slide('Flam, first stroke', k + 'gap', ...LIMS.gap, .001)}${slide('First stroke’s level', k + 'lead', ...LIMS.lead, .01)}</div><div class="sl"><span>Change the hits already there</span></div>${chips('scope', [['bar', 'Just bar ' + (b + 1)], ['sec', 'All of section ' + lab(patAt(b))]], ui.scope)}<div class="seg">${[1, 2, 3, 4].map(v => `<button data-mk="${v}">${HITS[v]}</button>`).join('')}</div>`)}
+  ${more('roll', 'Rolls', S.rollFeel ? ROLLS[rollShape(l.id)] : 'Played like a machine', `<div class="sl"><span>Over a roll, the hits</span></div>${chips('trail', [1, 2, 3].map(n => [n, ROLLS[n]]), rollShape(l.id))}${rollShape(l.id) === 3 ? '' : `<div class="sls">${slide('How much', k + 'fade', 0, 1, .02)}</div>`}<p>${!S.rollFeel ? 'Natural rolls is off, so every hit in a roll is the same. Turn it up under Pads, Set up.' : ROLLSAY[rollShape(l.id)]}</p><button data-a="rollhear">Hear a roll</button>`)}
   ${more('fx', 'Effects', [...t.ins.filter(x => x.on).map(x => FXR.KINDS[x.t].name), t.bus ? 'Bus ' + t.bus.toUpperCase() : ''].filter(Boolean).join(', '), `${insHTML(k + 'ins')}<div class="sl"><span>Send it through</span></div>${chips('bus', [['', 'Nothing else'], ['a', 'Bus A'], ['b', 'Bus B']], t.bus)}<p>A bus is for effects several voices share. Set those under Mix, then Buses.</p>`)}
   ${more('tune', 'Play a tune on it', hp ? semi(hp) : '', `<div class="r"><h3 class="x">Pitch of the next hits you place</h3><button data-a="p-" aria-label="Lower">−</button><span class="num" style="min-width:52px;text-align:center">${semi(hp)}</span><button data-a="p+" aria-label="Higher">+</button></div><p>The number shows on the square.</p>`)}
   ${more('fill', 'Fill its row', '', `${chips('scope', [['bar', 'Just bar ' + (b + 1)], ['sec', 'All of section ' + lab(patAt(b))]], ui.scope)}<div class="chips"><button data-f="16">Every 1/4</button><button data-f="8">Every 1/8</button><button data-f="4">Every 1/16</button><button data-f="2">Every 1/32</button><button data-f="1">Every 1/64</button><button data-f="off">Off-beats</button></div><div class="chips">${[[16, '1/4'], [8, '1/8'], [4, '1/16'], [2, '1/32']].filter(([z]) => z === 16 ? steps() * 3 % 32 === 0 && beat() === 16 : fits(z)).map(([z, n]) => `<button data-f="t${z}">${n} triplets</button>`).join('')}</div><div class="chips"><button data-a="left">Shift left</button><button data-a="right">Shift right</button><button data-a="clear">Clear</button></div>`)}
@@ -1174,8 +1195,9 @@ function drawVoice() {
   <div class="r"><button class="x" data-a="reset">Reset sound</button>${ui.was && ui.was.id === l.id && JSON.stringify(t) !== ui.was.j ? '<button class="x" data-a="putback">Put it back</button>' : ''}</div>
   <div class="r"><button class="x" data-m="dup">Duplicate</button><button class="x" data-m="del">Delete</button></div>`;
 }
+const hearRoll = id => taste(id, 6, 13);                     // a beat and a half of 1/32s
 function taste(id, z, n) {                                     // hear it as it will sound under a finger
-  ready(); unlock().then(ok => { if (!ok) return; if (!z) { hit(G, id, ctx.currentTime, 2, 0); return; } const gap = z / 48 * quarter(), t0 = ctx.currentTime + .04; delete HELD[id]; for (let i = 0; i < n; i++) { const [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: i ? 0 : 2, exact: true }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); } });
+  ready(); unlock().then(ok => { if (!ok) return; if (!z) { hit(G, id, ctx.currentTime, 2, 0); return; } const gap = z / 48 * quarter(), t0 = ctx.currentTime + .04; delete HELD[id]; for (let i = 0; i < n; i++) { const [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: i ? 0 : 2, exact: true, k: i, len: n }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); } });
 }
 const named = L => L.length > 2 ? L.length + ' voices' : L.map(l => l.name).join(' and '), saySolo = () => { const L = soloed(); toast(L.length ? `Only ${named(L)} ${L.length > 1 ? 'play' : 'plays'} now. Tap Solo again to hear the rest.` : 'Everything plays again.', 3400); };
 $('d-voice').addEventListener('close', () => drawPads());
@@ -1184,6 +1206,7 @@ async function audition(id, lv = 2, p = 0) { ready(); if (await unlock()) hit(G,
 $('voice').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || b.dataset.fx || voiceMore(b)) return; const id = ui.lane, t = S.tracks[id], at = clamp(ui.vb, 0, nbars() - 1), P = S.pats[patAt(at)], N = steps(), H = P.hits[id] || (P.hits[id] = {}), a = b.dataset.a, box = b.parentNode.dataset.box;
   if (box === 'var') { t.v = +b.dataset.v; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); drawGrid(); audition(id); return; } if (box === 'scope') { ui.scope = b.dataset.v; drawVoice(); return; } if (box === 'tap' || box === 'tapn' || box === 'hold') { t[box] = +b.dataset.v; if (box === 'tap') t.tapn = 0; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); if (box !== 'hold' || t.hold > 0) taste(id, box === 'hold' ? t.hold : t.tap, t.tap ? t.tapn || BURST[t.tap] : 4); return; } if (box === 'hit') { const v = +b.dataset.v; t.hit = v === ui.brush ? 0 : v; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); drawGrid(); audition(id, v, ui.pitch[id] || 0); return; } if (box === 'mono') { const x = { ...S.own[id] }; if (+b.dataset.v) x.m = 1; else delete x.m; S.own = { ...S.own, [id]: x }; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); return; }
+  if (box === 'trail') { t.trail = +b.dataset.v; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); hearRoll(id); return; } if (a === 'rollhear') { if (!Object.keys(H).length) delete P.hits[id]; hearRoll(id); return; }
   if (a === 'close') { if (!Object.keys(H).length) delete P.hits[id]; $('d-voice').close(); return; }
   if (a === 'trim') { if (!Object.keys(H).length) delete P.hits[id]; $('d-voice').close(); openOwn(id); return; }
   if (a === 'fit' || b.dataset.fit || a === 'home') { if (!Object.keys(H).length) delete P.hits[id]; if (a === 'home') openHome(id); else if (a === 'fit') fitOne(id); else tuneTo(id, +b.dataset.fit); return; }
@@ -1442,15 +1465,15 @@ const PADSETS = [
     ['Cajon', 'A box you sit on. Kick and snare in one, for an acoustic set.', [['cajon', 0, 'Cajon bass'], ['cajon', 3, 'Cajon slap'], ['cajon', 1, 'Cajon full'], ['cajon', 4, 'Cajon wires'], ['cajon', 7, 'Cajon heel slide'], ['cajon', 2, 'Cajon edge'], ['cajon', 5, 'Cajon finger tap'], ['cajon', 6, 'Cajon finger roll']]],
     ['Congas and bongos', 'Three congas, low to high, with the slaps and mutes between.', [['conga', 2, 'Tumba'], ['conga', 1, 'Conga'], ['conga', 0, 'Quinto'], ['conga', 5, 'Conga slap'], ['conga', 3, 'Conga bass'], ['conga', 4, 'Conga muted'], ['conga', 7, 'Low bongo'], ['conga', 6, 'High bongo']]],
     ['Frame drum', 'A skin on a hoop, like a bodhran. Good under a jig.', [['frame', 0, 'Frame low'], ['frame', 2, 'Frame high'], ['frame', 1, 'Frame low muted'], ['frame', 3, 'Frame high muted'], ['frame', 5, 'Frame hand brush'], ['frame', 4, 'Frame rim'], ['frame', 6, 'Frame triplet'], ['frame', 7, 'Frame finger roll']]],
-    ['Snare', 'One snare with sticks, brushes, the rim, and the wires off.', [['snare', 0, 'Snare'], ['rim', 1, 'Rimshot'], ['snare', 3, 'Snare brush'], ['snare', 10, 'Snare brush swish'], ['rim', 0, 'Cross-stick'], ['snare', 12, 'Snare wires off'], ['rim', 2, 'Sticks'], ['snare', 11, 'Snare buzz roll']]]
+    ['Snare', 'One snare with sticks, brushes, the rim, and the wires off.', [['snare', 13, 'Snare'], ['rim', 1, 'Rimshot'], ['snare', 3, 'Snare brush'], ['snare', 10, 'Snare brush swish'], ['rim', 0, 'Cross-stick'], ['snare', 12, 'Snare wires off'], ['rim', 2, 'Sticks'], ['snare', 11, 'Snare buzz roll']]]
   ]],
   ['A kit, ready to play', [
     ['Campfire', 'Small and quiet, to sit behind one guitar and a voice.', [['cajon', 0, 'Cajon bass'], ['cajon', 3, 'Cajon slap'], ['maracas', 1, 'Egg shaker'], ['tamb', 1, 'Tamb shake'], ['snap', 0, 'Snaps'], ['snare', 3, 'Snare brush'], ['spoons', 4, 'Spoons'], ['bell', 0, 'Triangle']]],
     ['Porch band', 'Whatever was lying around the house.', [['stomp', 1, 'Stomp'], ['clap', 0, 'Claps'], ['spoons', 4, 'Spoons'], ['spoons', 6, 'Spoons double'], ['wash', 0, 'Washboard down'], ['wash', 1, 'Washboard up'], ['bones', 0, 'Bones'], ['tamb', 0, 'Tambourine'], ['block', 0, 'Wood block'], ['cowbell', 0, 'Cowbell'], ['bottle', 0, 'Bottle pop'], ['bottle', 1, 'Clay pop']]],
-    ['Drum kit', 'The whole thing, kick to crash.', [['kick', 0, 'Kick'], ['snare', 0, 'Snare'], ['chat', 0, 'Closed hat'], ['ohat', 0, 'Open hat'], ['rim', 0, 'Side stick'], ['phat', 0, 'Pedal hat'], ['ltom', 0, 'Low tom'], ['htom', 0, 'High tom'], ['crash', 0, 'Crash'], ['ride', 0, 'Ride']]],
+    ['Drum kit', 'The whole thing, kick to crash.', [['kick', 0, 'Kick'], ['snare', 13, 'Snare'], ['chat', 0, 'Closed hat'], ['ohat', 0, 'Open hat'], ['rim', 0, 'Side stick'], ['phat', 0, 'Pedal hat'], ['ltom', 0, 'Low tom'], ['htom', 0, 'High tom'], ['crash', 0, 'Crash'], ['ride', 0, 'Ride']]],
     ['Brushes', 'Soft hands, for slow songs and waltzes.', [['kick', 3, 'Kick'], ['snare', 3, 'Snare brush'], ['snare', 10, 'Snare brush swish'], ['rim', 0, 'Side stick'], ['phat', 1, 'Pedal hat'], ['ride', 2, 'Ride'], ['maracas', 2, 'Cabasa'], ['bell', 1, 'Finger cymbal']]],
     ['Procession', 'Big drums, slow feet.', [['funeral', 0, 'Funeral'], ['funeral', 1, 'Funeral long boom'], ['snare', 4, 'Snare marching'], ['snare', 11, 'Snare buzz roll'], ['funeral', 3, 'Timpani'], ['rim', 2, 'Sticks'], ['crash', 1, 'Crash'], ['bell', 2, 'Tolling bell']]],
-    ['Folk N’ Bass', 'Tight drums, spoons, and a low end.', [['kick', 5, 'Kick'], ['snare', 0, 'Snare'], ['kick', 4, 'Kick boom'], ['chat', 0, 'Closed hat'], ['spoons', 4, 'Spoons'], ['ohat', 0, 'Open hat'], ['wash', 2, 'Washboard tap'], ['ride', 1, 'Ride bell']]]
+    ['Folk N’ Bass', 'Tight drums, spoons, and a low end.', [['kick', 5, 'Kick'], ['snare', 13, 'Snare'], ['kick', 4, 'Kick boom'], ['chat', 0, 'Closed hat'], ['spoons', 4, 'Spoons'], ['ohat', 0, 'Open hat'], ['wash', 2, 'Washboard tap'], ['ride', 1, 'Ride bell']]]
   ]]
 ], SETLIST = PADSETS.flatMap(x => x[1]);
 const bottomUp = (L, w) => { const rows = []; for (let i = 0; i < L.length; i += w) rows.unshift(L.slice(i, i + w)); return rows.flat(); };
@@ -2157,9 +2180,9 @@ seg1('zoom', v => reGrid(() => { ui.zoom = +v; })); $('tri').onclick = () => reG
 const REMAKE = ['tune', 'fine', 'hard', 'grit', 'dec', 'att', 'drop', 'pdec', 'part'], TRY = { soft: 1, acc: 3, gap: 4, lead: 4 };
 document.addEventListener('input', e => {
   const i = e.target, p = i.dataset.p; if (i.type !== 'range') return; i.style.setProperty('--f', ((i.value - i.min) / (i.max - i.min) * 100).toFixed(1) + '%'); if (i.id === 'seek') { ui.seeking = true; ui.pos = +i.value; const b = barAt(ui.pos); $('stm').textContent = clock(ui.pos) + (b >= 0 ? ' · bar ' + (b + 1) : ' · before bar 1'); return; } if (!p) return;
-  const ks = p.split('.'), k = ks.pop(); ks.reduce((o, q) => o[q], S)[k] = +i.value; const o = i.parentNode.querySelector('output'); if (o) o.textContent = fmt(p, +i.value); if (k === 'fine') { const q = p.replace(/fine$/, 'tune'), y = $('s-' + q.replace(/\./g, '-')); if (y) y.parentNode.querySelector('output').textContent = fmt(q, path(q)); } if (k !== 'padSnap' && k !== 'rollFeel' && !REMAKE.includes(k) && k !== 'speed' && k !== 'size') ready().apply(); if (p.startsWith('duck.')) duckLive();
+  const ks = p.split('.'), k = ks.pop(); ks.reduce((o, q) => o[q], S)[k] = +i.value; const o = i.parentNode.querySelector('output'); if (o) o.textContent = fmt(p, +i.value); if (k === 'fine') { const q = p.replace(/fine$/, 'tune'), y = $('s-' + q.replace(/\./g, '-')); if (y) y.parentNode.querySelector('output').textContent = fmt(q, path(q)); } if (k !== 'padSnap' && k !== 'rollFeel' && k !== 'fade' && !REMAKE.includes(k) && k !== 'speed' && k !== 'size') ready().apply(); if (p.startsWith('duck.')) duckLive();
 });
-document.addEventListener('change', e => { const i = e.target; if (i.type !== 'range') return; if (i.id === 'seek') { ui.seeking = false; jump(+i.value); return; } const k = (i.dataset.p || '').split('.').pop(); if (!k) return; if (k === 'speed') retime(); if (k === 'size') ready().apply(); if ((REMAKE.includes(k) || TRY[k] || k === 'tone' || k === 'vol' || k === 'verb') && $('d-voice').open && !(E.on)) audition(ui.lane, TRY[k] || 2); if (REMAKE.includes(k)) { if (E.on) setTimeout(() => voice(ui.lane), 0); drawGrid(); } commit(); if ((k === 'tune' || k === 'fine') && $('fitb') && $('d-voice').open) $('fitb').innerHTML = fitHTML(ui.lane); if ($('d-voice').open && /^tracks\./.test(i.dataset.p) && !$('voice').querySelector('[data-a=putback]')) { const y = $('d-voice').scrollTop; drawVoice(); $('d-voice').scrollTop = y; } });
+document.addEventListener('change', e => { const i = e.target; if (i.type !== 'range') return; if (i.id === 'seek') { ui.seeking = false; jump(+i.value); return; } const k = (i.dataset.p || '').split('.').pop(); if (!k) return; if (k === 'speed') retime(); if (k === 'size') ready().apply(); if (k === 'fade' && $('d-voice').open && !E.on) hearRoll(ui.lane); if ((REMAKE.includes(k) || TRY[k] || k === 'tone' || k === 'vol' || k === 'verb') && $('d-voice').open && !(E.on)) audition(ui.lane, TRY[k] || 2); if (REMAKE.includes(k)) { if (E.on) setTimeout(() => voice(ui.lane), 0); drawGrid(); } commit(); if ((k === 'tune' || k === 'fine') && $('fitb') && $('d-voice').open) $('fitb').innerHTML = fitHTML(ui.lane); if ($('d-voice').open && /^tracks\./.test(i.dataset.p) && !$('voice').querySelector('[data-a=putback]')) { const y = $('d-voice').scrollTop; drawVoice(); $('d-voice').scrollTop = y; } });
 $('mixl').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.parentNode.dataset.id, t = S.tracks[id]; if (b.dataset.open) { audition(id); openVoice(id); return; } const k = b.className === 'm' ? 'mute' : 'solo'; t[k] = t[k] ? 0 : 1; b.setAttribute('aria-pressed', !!t[k]); ready().apply(); commit(); drawGrid(); drawPads(); };
 $('fx').onclick = e => {
   const b = e.target.closest('button'); if (!b || b.dataset.fx) return; const d = b.dataset; if (d.bm) S.buses[d.bm].mute = S.buses[d.bm].mute ? 0 : 1; else if (d.to) { const t = S.tracks[d.to], k = b.closest('[data-bus]').dataset.bus; t.bus = t.bus === k ? '' : k; } else if (d.dk) { if (!S.duck) S.duck = cleanDuck({ what: S.song ? 'song' : 'drums' }, {}); S.duck.on = S.duck.on ? 0 : 1; if (S.duck.on && !S.duck.by.some(id => S.rack.includes(id))) S.duck.by = firstPush(); } else if (d.by) { const q = S.duck.by; S.duck.by = q.includes(d.by) ? q.filter(id => id !== d.by) : [...q, d.by]; } else if (b.parentNode.dataset.box === 'dw') S.duck.what = d.v; else if (b.parentNode.dataset.box === 'dl') S.duck.low = +d.v; else if (b.parentNode.dataset.box === 'dp') [S.duck.dip, S.duck.fall, S.duck.rise] = DUCKS[d.v][1]();
@@ -2282,8 +2305,9 @@ function drawFree() {
 function openFree() { if (!FT.take) return; if (E.on) stop(); drawFree(); if (!$('d-free').open) $('d-free').showModal(); $('d-free').scrollTop = 0; }
 function hearStop() { clearInterval(HEAR.t); HEAR.on = ''; if ($('d-free').open && FT.take) drawFree(); }
 async function hearTake(what) {
-  const was = HEAR.on; hearStop(); if (was === what) return; ready(); if (!await unlock()) return; const k = FT.take, ev = [], f = what === 'hearfit' && freeFit(), beat1 = f && 60 / f.bpm, off = f && f.firsts[f.first] / f.B, hands = {}, prev = {};
-  k.hits.forEach(([t, id, lv, p], i) => { const v = freeVoice(k, id); if (!v) return; const at = f ? Math.max(0, (f.c.at[i] + off) * beat1) : t, gap = at - prev[v]; prev[v] = at; const [late, push] = k.hits[i][4] && gap > .01 && gap < .6 ? stroke(hands, v, at, { gap, beat: 0, exact: true }) : [0, 1]; ev.push([Math.max(0, at + late), x => hit(G, v, x, lv, p, 0, push)]); }); const end = Math.max(0, ...ev.map(e => e[0]));
+  const was = HEAR.on; hearStop(); if (was === what) return; ready(); if (!await unlock()) return; const k = FT.take, ev = [], f = what === 'hearfit' && freeFit(), beat1 = f && 60 / f.bpm, off = f && f.firsts[f.first] / f.B, hands = {}, prev = {}, nth = k.hits.map(() => null), runs = {};
+  k.hits.forEach(([t, id, , , roll], i) => { const v = freeVoice(k, id); if (!v) return; let q = runs[v]; const gap = q ? t - k.hits[q[q.length - 1]][0] : 9; if (!roll || gap >= .6) q = runs[v] = []; else if (q.length === 1 && !k.hits[q[0]][4]) { const n = k.hits.find((h, j) => j > i && h[1] === id); if (!n || !n[4] || gap > (n[0] - t) * 1.5) q = runs[v] = []; } q.push(i); nth[i] = [q, q.length - 1]; });   // which stroke of which roll each one is
+  k.hits.forEach(([t, id, lv, p], i) => { const v = freeVoice(k, id); if (!v) return; const at = f ? Math.max(0, (f.c.at[i] + off) * beat1) : t, gap = at - prev[v]; prev[v] = at; const [late, push] = k.hits[i][4] && gap > .01 && gap < .6 ? stroke(hands, v, at, { gap, beat: 0, exact: true, k: nth[i][1], len: nth[i][0].length, loud: lv > 2 }) : [0, nth[i][0].length > 1 ? opening(v, lv) : 1]; ev.push([Math.max(0, at + late), x => hit(G, v, x, lv, p, 0, push)]); }); const end = Math.max(0, ...ev.map(e => e[0]));
   if (f) for (let b = 0; b * f.N / f.B * beat1 <= end + .01; b++) f.main.forEach((s, i) => { const t = (b * f.N + s) / f.B * beat1; if (t <= end + .01) ev.push([t, x => tick1(G, x, !i)]); });
   ev.sort((a, b) => a[0] - b[0]); const T = ctx.currentTime + .12; let i = 0; HEAR.on = what; const go = () => { while (i < ev.length && T + ev[i][0] < ctx.currentTime + .25) { ev[i][1](T + ev[i][0]); i++; } if (i >= ev.length && ctx.currentTime > T + end + .6) hearStop(); }; HEAR.t = setInterval(go, 50); go(); drawFree();
 }
@@ -2381,12 +2405,12 @@ const rolls = new Map;
 const fingers = new Set, tails = new Set;                     // pads being touched, and quick taps still playing out their last few hits
 function rollOn(pid, id, lv, p, z, from) {                    // held for long enough, a pad rolls until you let go. What's recorded is the plain roll, so Natural rolls can still be changed afterwards
   const gap = () => z / 48 * quarter(), o = { t: 0, n: 0, id, min: 0 }; rolls.set(pid, o); const next = t => { const g = E.on && !counting() && gridAfter(t, z); [o.at, o.q] = g || [o.n ? o.at + gap() : t, o.n * z]; };
-  const step1 = () => { for (let k = 0; k < 8 && o.at + lean1() < ctx.currentTime + .08; k++) { if (o.last && o.n >= o.min) { o.end(); return; } const B3 = beat() * 3, at = o.q % B3, [late, push] = stroke(HELD, id, o.at, { gap: gap(), beat: at === 0 ? 2 : at * 2 === B3 ? 1 : 0, exact: true }), t = o.at + lean1() + late; hit(G, id, t, lv, p, 0, push); lit(id, p); o.n++; if (FT.on) { if (!o.ms) { o.ms = performance.now(); o.ct = ctx.currentTime; } freeHit(id, lv, p, o.ms + (o.at - o.ct) * 1000, 1); } else if (E.on) recordPad(id, lv, p, o.at + .0005, true); next(o.at + .002); } };
+  const step1 = () => { for (let k = 0; k < 8 && o.at + lean1() < ctx.currentTime + .08; k++) { if (o.last && o.n >= o.min) { o.end(); return; } const B3 = beat() * 3, at = o.q % B3, [late, push] = stroke(HELD, id, o.at, { gap: gap(), beat: at === 0 ? 2 : at * 2 === B3 ? 1 : 0, exact: true, k: o.n, loud: lv > 2 }), t = o.at + lean1() + late; hit(G, id, t, lv, p, 0, push); lit(id, p); o.n++; if (FT.on) { if (!o.ms) { o.ms = performance.now(); o.ct = ctx.currentTime; } freeHit(id, lv, p, o.ms + (o.at - o.ct) * 1000, 1); } else if (E.on) recordPad(id, lv, p, o.at + .0005, true); next(o.at + .002); } };
   const lean1 = () => from ? Math.sign(o.off) * Math.max(0, Math.abs(o.off) - gap() * .1 * o.n) : 0;   // a touch is never quite on the beat, so a roll that starts with one slides onto it over the first few strokes
   o.end = () => { clearTimeout(o.t); clearInterval(o.t); tails.delete(o); if (o.n && ui.rec) { commit(padTakeLast === last); padTakeLast = last; } };
   if (!from) { o.t = setTimeout(() => { next(ctx.currentTime + .035); o.t = setInterval(step1, 20); step1(); }, mine.wait); return; }
   // rolling from the first touch: that hit has already sounded, and the rest follow on from the square it was meant for
-  for (const x of [...tails]) if (x.id === id) x.end(); o.min = from.n; o.n = 1; o.off = from.on ? from.now - from.on[0] : 0; stroke(HELD, id, from.now, { gap: gap(), beat: 2, exact: true });
+  for (const x of [...tails]) if (x.id === id) x.end(); o.min = from.n; o.n = 1; o.off = from.on ? from.now - from.on[0] : 0; stroke(HELD, id, from.now, { gap: gap(), beat: 2, exact: true, k: 0 });
   if (from.on) { o.at = from.on[0]; next(from.on[0] + .002); } else { o.at = from.now + gap(); o.q = z; } if (FT.on) { o.ms = from.ms; o.ct = from.now; }
   o.t = setInterval(step1, 20); step1(); if (!fingers.has(pid)) rollOff(pid);
 }
@@ -2403,7 +2427,7 @@ $('pad').addEventListener('pointerdown', async e => {
   const note = b.dataset.n !== undefined, id = note ? noteLane().id : b.dataset.id, p = note ? +b.dataset.n : ui.pitch[id] || 0, lv = !note && S.zones && brushOf(id) === 2 ? zone(e, b) : brushOf(id), ago = clamp(performance.now() - e.timeStamp, 0, 250), t = heard() - ago / 1000, ms = performance.now() - ago;
   const T = S.tracks[id], z = T.tap || (T.hold < 0 ? S.roll : T.hold); fingers.add(e.pointerId); if (z && !T.tap && lv !== 4) rollOn(e.pointerId, id, lv, p, z);
   ready(); if (ctx.state !== 'running') await unlock();
-  const now = ctx.currentTime, on = T.tap && E.on && !counting() && gridAfter(t - z / 96 * quarter(), z); ui.nid = id; hit(G, id, now, lv, p); lit(id, p);
+  const now = ctx.currentTime, on = T.tap && E.on && !counting() && gridAfter(t - z / 96 * quarter(), z); ui.nid = id; hit(G, id, now, lv, p, 0, T.tap && lv !== 4 ? opening(id, lv) : 1); lit(id, p);
   if (FT.on) freeHit(id, lv, p, ms); else if (on) recordPad(id, lv, p, on[0] + .0005, true); else recordPad(id, lv, p, t);
   if (T.tap) rollOn(e.pointerId, id, lv === 4 ? 2 : lv, p, z, { now, on, ms, n: T.tapn || BURST[z] }); if (S.tracks[id].mute && !catching()) toast(`${lane(id).name} is muted. Unmute it in its options.`, 2200);
 });
@@ -2609,7 +2633,7 @@ $('shake').addEventListener('input', e => { if (e.target.id !== 'shs') return; S
 $('padcfg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { S.zones = S.zones ? 0 : 1; toast(S.zones ? 'Tap the middle for loud, the edge for soft.' : 'Every tap is the same strength.'); } else S.padCols = +b.dataset.v; commit(); drawPads(); });
 const waitText = () => (mine.wait / 1000).toFixed(2) + ' s';
 function tryRoll() {                                          // a short roll on the last pad you played, to hear what the dial does
-  if (E.on || FT.on || ctx.state !== 'running') return; const id = lane(ui.nid) ? ui.nid : (rack()[0] || {}).id; if (!id) return; ready(); const z = S.roll && S.roll < 12 ? S.roll : 8, gap = z / 48 * quarter(), t0 = ctx.currentTime + .05; delete HELD[id]; for (let i = 0; i < 48 / z * 2 + 1; i++) { const at = i * z % 48, [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: at === 0 ? 2 : at === 24 ? 1 : 0, exact: true }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); }
+  if (E.on || FT.on || ctx.state !== 'running') return; const id = lane(ui.nid) ? ui.nid : (rack()[0] || {}).id; if (!id) return; ready(); const z = S.roll && S.roll < 12 ? S.roll : 8, gap = z / 48 * quarter(), t0 = ctx.currentTime + .05; delete HELD[id]; const many = 48 / z * 2 + 1; for (let i = 0; i < many; i++) { const at = i * z % 48, [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: at === 0 ? 2 : at === 24 ? 1 : 0, exact: true, k: i, len: many }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); }
 }
 $('padcfg').addEventListener('input', e => { if (e.target.id !== 'rollwait') return; mine.wait = +e.target.value; e.target.parentNode.querySelector('output').textContent = waitText(); try { localStorage.setItem('drums-wait', mine.wait); } catch (x) {} });
 $('padcfg').addEventListener('change', e => { if (e.target.dataset.p === 'rollFeel') tryRoll(); if (e.target.id === 'rollsel') { S.roll = +e.target.value; commit(); drawPads(); } });

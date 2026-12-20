@@ -21,6 +21,7 @@ Headings are set in Bitter, copyright 2011 The Bitter Project Authors, under the
 
 The real recordings in porch.wav were all released under CC0 1.0, which asks for no credit. Here it is anyway, with thanks:
 
+- **Snares (Real fat, Real crack, Real old wood, Real giant):** Karoryfer Samples, from Frankensnare (https://github.com/sfzinstruments/karoryfer.frankensnare). Their microphones were mixed, equalised and compressed for this app.
 - **Spoons:** Versilian Studios, from VSCO 2 Community Edition (https://github.com/sgossner/VSCO-2-CE).
 - **Cork pops, glass and clay bottles:** Jan Schupke, from the Fantasy Accessory SFX Library (https://opengameart.org/content/fantasy-accessory-sfx-library).
 - **Blown bottle:** Terry93D, "Blown Bottle Two" (https://freesound.org/s/349867/).

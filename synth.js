@@ -588,13 +588,14 @@ const V = {
 
 // lane id, name, sounds (syn: borrows another lane's sounds, def: which one it starts on), default level / pan / reverb, loudness trim, and the pitch the tuner shows
 const HATS = ['Tight', 'Crisp', 'Analog', 'Dark', 'Sizzle', 'Trash'];
+const SNARES = ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off', 'Real fat', 'Real crack', 'Real old wood', 'Real giant'], SNARE_HZ = [0, 0, 180, 204.9, 0, 0, 664.8, 176.3, 0, 0, 0, 0, 218.7, 194.6, 205.9, 132.4, 0];   // a new version goes at the end: beats remember theirs by its place here
 const BASE = [
   { id: 'kick', name: 'Kick 1', vars: ['Studio', 'Punch', 'Deep', 'Felt', 'Boom', 'Tight', 'Club', 'Dusty', 'Distorted'], vol: .9, pan: 0, verb: .04, lvl: 1, takes: 3, ref: 2, hz: [58.2, 60.9, 53.2, 64.9, 38, 73.7, 49.1, 57.9, 46.1] },
   { id: 'kick2', name: 'Kick 2', syn: 'kick', def: 2, vars: ['Studio', 'Punch', 'Deep', 'Felt', 'Boom', 'Tight', 'Club', 'Dusty', 'Distorted'], vol: .9, pan: 0, verb: .04, lvl: 1, takes: 3, ref: 2, hz: [58.2, 60.9, 53.2, 64.9, 38, 73.7, 49.1, 57.9, 46.1] },
   { id: 'funeral', name: 'Funeral', vars: ['Muffled', 'Long boom', 'Field', 'Timpani'], vol: .85, pan: 0, verb: .35, lvl: 1, takes: 2, hz: [61.2, 0, 90.2, 90.2] },
-  { id: 'snare', name: 'Snare 1', vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [0, 0, 180, 204.9, 0, 0, 664.8, 176.3, 0, 0, 0, 0, 218.7] },
-  { id: 'snare2', name: 'Snare 2', syn: 'snare', def: 1, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [0, 0, 180, 204.9, 0, 0, 664.8, 176.3, 0, 0, 0, 0, 218.7] },
-  { id: 'snare3', name: 'Snare 3', syn: 'snare', def: 3, vars: ['Crisp', 'Fat', 'Analog', 'Brush', 'Marching', 'Piccolo', 'Ringy', 'Gated', 'Dusty', 'Loose', 'Brush swish', 'Buzz roll', 'Wires off'], vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: [0, 0, 180, 204.9, 0, 0, 664.8, 176.3, 0, 0, 0, 0, 218.7] },
+  { id: 'snare', name: 'Snare 1', def: 13, vars: SNARES, vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: SNARE_HZ },
+  { id: 'snare2', name: 'Snare 2', syn: 'snare', def: 1, vars: SNARES, vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: SNARE_HZ },
+  { id: 'snare3', name: 'Snare 3', syn: 'snare', def: 3, vars: SNARES, vol: .75, pan: 0, verb: .16, lvl: .85, takes: 4, ref: 3, hz: SNARE_HZ },
   { id: 'rim', name: 'Side stick', vars: ['Cross-stick', 'Rimshot', 'Sticks'], vol: .7, pan: .1, verb: .14, lvl: .6, takes: 3 },
   { id: 'chat', name: 'Closed hat', vars: HATS, vol: .6, pan: .18, verb: .05, lvl: .6, takes: 4, ref: 3 },
   { id: 'ohat', name: 'Open hat', vars: HATS, vol: .55, pan: .18, verb: .08, lvl: .45, takes: 2 },
@@ -666,12 +667,13 @@ function fallTime(id, v) { const lane = LANES.find(l => l.id === id), kind = lan
 const kindKey = id => { const l = LANES.find(x => x.id === id); return l ? l.syn || l.id : ''; };
 const partName = id => PART[kindKey(id)] || 'Snap', toneOf = id => TONE[kindKey(id)], touchOf = (id, v) => { const k = kindKey(id); return PLAIN[k] && PLAIN[k].includes(v) ? null : TOUCH[k] || null; };
 // ---------- real recordings ----------
-// porch.wav holds every take end to end, 44100 samples a second. Each entry is [first sample, how many, how loud to play it], and takes turns like the painted ones do. like is the made-up version to use if the file isn't there.
+// porch.wav holds every take end to end, 44100 samples a second. Each entry is [first sample, how many, how loud to play it], and takes turns like the painted ones do. like is the made-up version to use if the file isn't there. lay is how many of the takes are an ordinary stroke, then a soft one, then a hard one: a real drum changes colour with the arm behind it, so those are separate recordings.
 const TAPE = {
+  snare: { 13: { like: 1, lay: [4, 5, 3], at: [[492350, 21168, 1.06], [513678, 21168, 1.01], [535006, 21168, 1.06], [556334, 21168, 1.07], [577662, 15876, 1.01], [593698, 15876, 0.97], [609734, 15876, 0.98], [625770, 15876, 0.95], [641806, 15876, 0.99], [657842, 21168, 1.14], [679170, 21168, 1.16], [700498, 21168, 1.16]] }, 14: { like: 6, lay: [4, 5, 3], at: [[721826, 21168, 1.11], [743154, 21168, 1.23], [764482, 21168, 1.05], [785810, 21168, 1.21], [807138, 15876, 0.91], [823174, 15876, 0.89], [839210, 15876, 0.89], [855246, 15876, 0.89], [871282, 15876, 0.87], [887318, 21168, 1.22], [908646, 21168, 1.16], [929974, 21168, 1.17]] }, 15: { like: 9, lay: [4, 5, 3], at: [[951302, 21168, 1.12], [972630, 21168, 1.16], [993958, 21168, 1.16], [1015286, 21168, 1.3], [1036614, 15876, 1.1], [1052650, 15876, 1.16], [1068686, 15876, 1.04], [1084722, 15876, 0.95], [1100758, 15876, 0.93], [1116794, 21168, 1.32], [1138122, 21168, 1.17], [1159450, 21168, 1.23]] }, 16: { like: 7, lay: [4, 5, 3], at: [[1180778, 21168, 1.18], [1202106, 21168, 1.2], [1223434, 21168, 1.12], [1244762, 21168, 1.07], [1266090, 15876, 0.97], [1282126, 15876, 1.0], [1298162, 15876, 1.0], [1314198, 15876, 0.89], [1330234, 15876, 0.89], [1346270, 21168, 1.12], [1367598, 21168, 1.08], [1388926, 21168, 1.24]] } },
   spoons: { 4: { like: 0, at: [[498, 5574, 3.27], [31173, 5906, 5], [209684, 11025, 2.86], [6513, 11025, 4.49], [132265, 11025, 2.47], [37521, 11025, 4.33], [160860, 11025, 4.69], [24841, 5442, 6.8]] }, 5: { like: 0, at: [[18837, 5563, 6.05], [173074, 6621, 5.38], [49365, 6818, 6.74], [222266, 5641, 4.48], [56624, 4805, 7.29], [240435, 4921, 5.08], [144057, 4316, 7.29]] }, 6: { like: 1, at: [[498, 17640, 3.56], [31173, 17640, 4.68], [155203, 17430, 5.16], [114928, 16895, 3.32], [80077, 16853, 4.54], [191920, 17322, 6.43]] }, 7: { like: 2, at: [[103398, 28425, 3.32], [180137, 29105, 5.8], [228348, 28873, 4.84]] } },
   bottle: { 0: { like: 0, at: [[269362, 18522, 1.18], [288060, 18522, 1.06], [306758, 18522, 1.03], [325456, 17595, 0.96], [343227, 18522, 0.91]] }, 1: { like: 1, at: [[361925, 19845, 1.01], [381946, 16773, 2.09], [398895, 14445, 2.16]] }, 2: { like: 2, at: [[413516, 78498, 0.48]] } }
 };
-let reel = null; const thread = pcm => { reel = pcm; }, taped = (id, v) => !!(TAPE[kindKey(id)] && TAPE[kindKey(id)][v]), rolling = () => !!reel, takesOf = (id, v) => taped(id, v) ? Math.min(8, TAPE[kindKey(id)][v].at.length) : 0;
+let reel = null; const thread = pcm => { reel = pcm; }, taped = (id, v) => !!(TAPE[kindKey(id)] && TAPE[kindKey(id)][v]), rolling = () => !!reel, layers = (id, v) => taped(id, v) && TAPE[kindKey(id)][v].lay || null, takesOf = (id, v, all) => { if (!taped(id, v)) return 0; const T = TAPE[kindKey(id)][v]; return T.lay ? all ? T.at.length : T.lay[0] : Math.min(8, T.at.length); };
 function cut(T, P, seed) {                                     // one take, at the pitch and length asked for. Pitch and speed move together, as they do on a sampler
   const [s, n, g = 1] = T.at[(seed - 1) % T.at.length], q = 44100 / P.sr * P.k; let x = new Float32Array(n); for (let i = 0; i < n; i++) { const v = (reel[s + i] || 0) / 32768 * g, a = Math.abs(v); x[i] = (a < .8 ? v : Math.sign(v) * (.8 + .8 * Math.tanh((a - .8) / .8))) * Math.min(1, i / 12, (n - i) / 350); }   // real strikes have a spike a thousandth of a second long. Rounding it off lets the rest be heard
   if (q > 1.05) { const k = 1 - Math.exp(-6.2832 * .42 / q); for (let j = 0; j < 2; j++) { let y = 0; for (let i = 0; i < n; i++) { y += k * (x[i] - y); x[i] = y; } } }
@@ -679,6 +681,10 @@ function cut(T, P, seed) {                                     // one take, at t
   if (P.d < .999) { const N = Math.max(32, Math.round(x.length * P.d)), k = Math.round(N * .35); x = x.slice(0, N); for (let i = k; i < N; i++) x[i] *= Math.cos((i - k) / (N - k) * Math.PI / 2) ** 2; }
   if (P.d > 1.001) { const at = Math.min(x.length >> 2, Math.round(P.sr * .03)), tail = x.slice(at), z = tail.length > P.sr * .12 ? stretch([tail], P.sr, 1 / P.d)[0] : null; if (z) { const y = new Float32Array(at + z.length), f = Math.round(P.sr * .02); y.set(x.subarray(0, at)); y.set(z, at); for (let i = 0; i < f && i < y.length; i++) y[y.length - 1 - i] *= i / f; x = y; } }
   return x;
+}
+// The Wires dial on a recorded snare: everything above the drum's own body, turned up or down once the stick has landed.
+function wires(x, sr, part) {
+  if (part === 1) return x; const k = 1 - Math.exp(-6.2832 * 2200 / sr), g = part < 1 ? (part - 1) * .97 : (part - 1) * 1.1; let a = 0, b = 0, p0 = 0, p1 = 0; for (let i = 0; i < x.length; i++) { p0 = Math.max(p0, Math.abs(x[i])); a += k * (x[i] - a); b += k * (a - b); x[i] += (x[i] - b) * g * (1 - .6 * Math.exp(-i / sr / .006)); p1 = Math.max(p1, Math.abs(x[i])); } return p1 > p0 * 1.1 ? scaled(x, p0 * 1.1 / p1) : x;
 }
 const scaled = (x, g) => { for (let i = 0; i < x.length; i++) x[i] *= g; return x; };
 // ---------- how hard it's struck, and how dirty it gets ----------
@@ -708,7 +714,7 @@ function render(id, v, o = {}) {
     const part = o.part === undefined ? 1 : o.part, drop = o.drop || 0, tp1 = taped(id, v) && TAPE[lane.syn || id][v], P = { sr, k: Math.pow(2, (o.tune || 0) / 12), d: o.decay || 1, r: rng((o.seed || 1) * 31 + c * 977 + v * 7), bend: Math.pow(2, drop / 12), btime: o.glide || 1, part: PART[lane.syn || id] ? part : 1, bent: false, tp: .04 };
     const kind = lane.syn || id, w = tp1 ? tp1.like : Math.min(v, lane.vars.length - 1), K = REAL[kind] && REAL[kind][w]; let x = tp1 && reel ? cut(tp1, P, o.seed || 1) : K ? real(kind, w, P) : V[kind](P, w);
     if (drop && !P.bent) x = warped(x, sr, drop, P.tp * P.btime);
-    out.push(grit(harden(tp1 && reel ? scaled(front(x, sr, part, o.attack || 0), lane.lvl) : finish(front(x, sr, PART[kind] && (K || OWNPART[kind]) ? 1 : part, o.attack || 0), sr, lane.lvl * (K ? K.p : EVEN[kind + w] || 1)), sr, o.hard || 0), sr, o.grit || 0));
+    out.push(grit(harden(tp1 && reel ? scaled(tp1.lay ? front(wires(x, sr, part), sr, 1, o.attack || 0) : front(x, sr, part, o.attack || 0), lane.lvl) : finish(front(x, sr, PART[kind] && (K || OWNPART[kind]) ? 1 : part, o.attack || 0), sr, lane.lvl * (K ? K.p : EVEN[kind + w] || 1)), sr, o.hard || 0), sr, o.grit || 0));
   }
   return out;
 }
@@ -884,6 +890,6 @@ function likeParts(parts, F) {
   for (const p of parts) { let r = 0; for (let i = p.a; i < p.b; i++) r += rows[i][0] / (p.b - p.a); p.db = r; } return parts;
 }
 
-root.SYN = { hearSong, beatLine, findOnes, lineUp, findParts, likeParts, LANES, render, impulse, stretch, findTempo, findKey, findNote, thread, taped, rolling, takesOf, rng, shaped, fallTime, partName, toneOf, touchOf };
+root.SYN = { hearSong, beatLine, findOnes, lineUp, findParts, likeParts, LANES, render, impulse, stretch, findTempo, findKey, findNote, thread, taped, rolling, takesOf, layers, rng, shaped, fallTime, partName, toneOf, touchOf };
 if (typeof module !== 'undefined') module.exports = root.SYN;
 })(typeof self !== 'undefined' ? self : globalThis);
