@@ -172,7 +172,8 @@ function sane(o) {                                            // rebuild state f
   const rp = o.rep || {}; s.rep = { beat: num(rp.beat, 0, 0, 99) | 0, song: num(rp.song, 1, 0, 99) | 0 }; s.share = /^[\w-]{4,40}$/.test(o.share) ? o.share : null;
   const x = o.fx || {}; s.fx = { type: ['room', 'plate', 'spring', 'hall', 'church'].includes(x.type) ? x.type : 'hall', size: num(x.size, .45, 0, 1), amt: num(x.amt, .8, 0, 1.5), drive: num(x.drive, .1, 0, 1), glue: num(x.glue, .35, 0, 1), drums: num(x.drums, 1, 0, 1.5), master: num(x.master, .85, 0, 1.2), ins: FXR.clean(x.ins) };
   if (isO(o.duck)) s.duck = cleanDuck(o.duck, RB);
-  if (isO(o.home)) s.home = { n: num(o.home.n, 0, 0, 11) | 0, m: o.home.m ? 1 : 0, c: Math.round(num(o.home.c, 0, -50, 50)), by: o.home.by ? 1 : 0 };   // the note the song rests on, counted up from C, minor or not, how far off A = 440 it's tuned, and whether it was set by hand
+  for (const l of R) { const t = (o.tracks || {})[l.id]; if (t && isO(t.home)) s.tracks[l.id].home = cleanHome(t.home); }   // a drum can have a home note of its own
+  if (isO(o.home)) s.home = cleanHome(o.home);   // the note the song rests on, counted up from C, minor or not, how far off A = 440 it's tuned, and whether it was set by hand
   if (o.song && o.song.key) {
     const m = Array.isArray(o.song.map) ? o.song.map.slice(0, 4000).map(Number) : null;
     const dur = num(o.song.dur, 1, .1, 36000);
@@ -475,7 +476,7 @@ function range(a, b, L, back, lim) {                          // back is the bar
 function pump() {
   if (!E.on) return; const now = ctx.currentTime, end = now + LOOK;
   for (let guard = 0; guard < 8; guard++) {
-    const L = E.tap || E.take ? null : loopBars(), lim = L ? barF(L[1]) : endF(), from = L ? Math.max(0, barF(L[0])) : 0, to = E.f0 + (end - E.T) * E.r, x = Math.min(to, lim), reps = E.take ? 0 : L ? S.rep.beat : S.rep.song;
+    const Q = !E.tap && !E.take && !E.all && segOn() ? segSpan() : null, L = E.tap || E.take || Q ? null : loopBars(), lim = Q ? Q.to : L ? barF(L[1]) : endF(), from = Q ? Q.from : L ? Math.max(0, barF(L[0])) : 0, to = E.f0 + (end - E.T) * E.r, x = Math.min(to, lim), reps = E.take || Q ? 0 : L ? S.rep.beat : S.rep.song;
     const top = L ? L[0] : 0, back = (!reps || E.pass < reps) && Math.abs(lim - barF(L ? L[1] : nbars())) < 1e-6 && Math.abs(from - barF(top)) < 1e-6 ? top : -1;
     if (x > E.nf) { if (!E.tap) range(E.nf, x, L, back, lim); E.nf = x; }
     if (to < lim || lim - from < .1) return; const at = E.T + (lim - E.f0) / E.r;
@@ -491,7 +492,7 @@ async function unlock() {
 }
 function ready() { if (!G) { G = graph(ctx); G.apply(true); } return G; }
 function startAt() {                                         // from the paused spot if it's on screen, otherwise from the first bar in view
-  const L = loopBars(); let f = ui.pos; if (ui.tab === 'beat' && !$('d-map').open) { const x = xOf(f), sl = $('gs').scrollLeft; if (x < sl - 2 || x > sl + view()) { const b = Math.min(nbars() - 1, Math.round(sl / bw())); f = b ? Math.max(0, barF(b)) : 0; } }
+  if (segOn()) return segSpan().from; const L = loopBars(); let f = ui.pos; if (ui.tab === 'beat' && !$('d-map').open) { const x = xOf(f), sl = $('gs').scrollLeft; if (x < sl - 2 || x > sl + view()) { const b = Math.min(nbars() - 1, Math.round(sl / bw())); f = b ? Math.max(0, barF(b)) : 0; } }
   if (L && (f < barF(L[0]) - .01 || f >= barF(L[1]) - .05)) f = Math.max(0, barF(L[0])); return f >= endF() - .05 ? 0 : f;
 }
 // A count-in: n bars of clicks that end on the first beat of the bar you're starting from. Where a recording has some sound before bar 1, it plays under the last of the clicks.
@@ -505,13 +506,13 @@ function drawCount(t) {                                       // the big number,
   if (el.k === c && el.i === k) return; el.k = c; el.i = k; el.hidden = !n; el.innerHTML = n ? `<b>${n}</b>` : '';
 }
 async function play(o = {}) {
-  if (FT.on) freeOff(true); if (HEAR.on) hearStop();
-  if (R.on || R.wait) recStop(); ready(); if (!await unlock()) return; let f = o.tap ? 0 : o.at !== undefined ? o.at : E.on ? (halt(), ui.pos) : startAt(); halt(); E.on = true; E.log = []; E.segments = []; seen = null; justPlayed = new WeakMap(); E.tap = !!o.tap; E.take = !!o.take; E.pass = 1; E.fresh = true; if (!o.keep) ui.hold = false; let T = ctx.currentTime + (o.take ? .3 : .09); E.dn = 0; if (o.count) [T, f] = countIn(f, o.count, T); seg(T, f);
+  if (FT.on) freeOff(true); if (HEAR.on) hearStop(); if (o.at !== undefined && !o.tap && !o.take && !o.all) segFree(o.at);
+  if (R.on || R.wait) recStop(); ready(); if (!await unlock()) return; let f = o.tap ? 0 : o.at !== undefined ? o.at : E.on ? (halt(), ui.pos) : startAt(); halt(); E.on = true; E.log = []; E.segments = []; seen = null; justPlayed = new WeakMap(); E.tap = !!o.tap; E.take = !!o.take; E.all = !!o.all; E.pass = 1; E.fresh = true; if (!o.keep) ui.hold = false; let T = ctx.currentTime + (o.take ? .3 : .09); E.dn = 0; if (o.count) [T, f] = countIn(f, o.count, T); seg(T, f);
   clearInterval(timer); timer = setInterval(pump, 25); pump(); drawPlay(); cancelAnimationFrame(E.raf); E.raf = requestAnimationFrame(frame);
 }
 function halt() { padTakeLast = null; if (E.on && !E.tap) ui.pos = clamp(fileAt(Math.max(E.T, heard())), 0, endF()); E.on = false; clearInterval(timer); if (E.cin) { for (const s of E.cin.src) try { s.stop(); } catch (e) {} E.cin = null; } $('cnt').hidden = true; if (E.src) { try { E.srcg.gain.setTargetAtTime(0, ctx.currentTime, .006); E.src.stop(ctx.currentTime + .05); } catch (e) {} E.src = null; } }
 function stop() { halt(); E.tap = E.take = false; if (ui.rec) tapsOff(); if (quiet) quiet.pause(); drawPlay(); mark(); paintPos(); }
-function jump(f, keep) { f = clamp(f, 0, endF()); if (E.on) { const count = counting() ? E.cin.n : 0; halt(); ui.pos = f; play({ at: f, keep, count }); } else { ui.pos = f; mark(); paintPos(); } }
+function jump(f, keep) { f = clamp(f, 0, endF()); if (E.on) { const count = counting() ? E.cin.n : 0; halt(); ui.pos = f; play({ at: f, keep, count }); } else { segFree(f); ui.pos = f; mark(); paintPos(); } }
 const restart = () => { if (E.on && !E.tap) { const count = counting() ? E.cin.n : 0; halt(); play({ at: ui.pos, keep: true, count }); } };
 const go = () => { if (FT.on) freeOff(); else if (E.on) stop(); else { if (ui.cinp && ui.cin) foldUp(); play({ count: ui.cinp ? ui.cin : 0 }); } };
 function foldUp() { if (ui.tab !== 'pads' || !(mine.more || ui.setup)) return; mine.more = false; ui.setup = false; drawPads(); drawHead(); }
@@ -716,9 +717,17 @@ function oneFile() { const te = new TextEncoder(), fs = [], o = { app: 'drum-seq
 
 // ---------- mixing down: time 0 of the result is time 0 of the recording ----------
 const RUNUP = .5;                                             // a compressor starts out clamped shut and takes a moment to open, so every render begins with this much silence, which is then cut off
-async function mixdown(withSong) {
+async function mixdown(withSong, q) {                         // q: just the stretch from q.from to q.to, the way it sounds once it's gone round
   await reelIn;
-  stop(); if (hasSong() && S.speed !== 1 && speed() === 1) await retime(); const sr = ctx.sampleRate, song = hasSong(), r = song ? speed() : 1, total = endF() / r + 2.5 + ringOut(), oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, Math.ceil((total + LAG + RUNUP) * sr), sr), g = graph(oc); g.apply(true);
+  stop(); if (hasSong() && S.speed !== 1 && speed() === 1) await retime(); const sr = ctx.sampleRate, song = hasSong(), r = song ? speed() : 1, D = q ? (q.to - q.from) / r : 0, pre = Math.min(D, 6), total = q ? pre + D + .1 : endF() / r + 2.5 + ringOut(), oc = new (window.OfflineAudioContext || window.webkitOfflineAudioContext)(2, Math.ceil((total + LAG + RUNUP) * sr), sr), g = graph(oc); g.apply(true);
+  if (q) {                                                     // the end of one pass first, so what's still ringing carries over the join, then the pass that's kept, then any hit played just ahead of the next time round
+    const a0 = q.from + q.lead, z0 = q.to + q.lead, hands = {}, runs = [[RUNUP, z0 - pre * r, Math.max(q.from, z0 - pre * r - q.lead), q.to], [RUNUP + pre, a0, q.from, q.to], [RUNUP + pre + D, a0, q.from, a0 - 1e-6]]; let seen = 0;
+    if (withSong && song) for (const [at, f, len] of [[RUNUP, z0 - pre * r, pre], [RUNUP + pre, a0, D]]) { const s = oc.createBufferSource(), k = oc.createGain(); s.buffer = r === 1 ? audio.buf : audio.st.buf; k.gain.setValueAtTime(0, at); k.gain.linearRampToValueAtTime(1, at + .004); k.gain.setValueAtTime(1, at + len); k.gain.linearRampToValueAtTime(0, at + len + .004); s.connect(k); k.connect(g.song); s.start(at, Math.max(0, f / r), len + .02); }
+    for (const [at, f, lo, hi] of runs) for (let i = Math.max(0, barAt(lo + .001)); i < nbars() && barF(i) < hi + .02; i++) {
+      const put = () => { for (const note of barNotes(i)) if (note.time >= lo - 1e-6 && note.time < hi) { const t = at + (note.time - f) / r, [late, push] = played(note, t, hands); hit(g, note.id, Math.max(0, t + late) + Math.random() * S.human * .014, note.h[0], note.h[1], S.human, push); } }, t = at + (Math.max(lo, barF(i)) - f) / r - .5; if (t > seen + .05 && oc.suspend) try { oc.suspend(t).then(() => { try { put(); } finally { oc.resume(); } }); seen = t; continue; } catch (e) {} put();
+    }
+    const b = await oc.startRendering(), skip = Math.round((LAG + RUNUP + pre) * sr), n = Math.round(D * sr); return { l: b.getChannelData(0).slice(skip, skip + n), r: b.getChannelData(1).slice(skip, skip + n), sr };
+  }
   if (withSong && song) { const s = oc.createBufferSource(); s.buffer = r === 1 ? audio.buf : audio.st.buf; s.connect(g.song); s.start(RUNUP); }
   const n = nbars(), hands = {}, lay1 = i => {
     for (const note of barNotes(i)) {
@@ -875,20 +884,19 @@ async function toMp3(m, title, progress) {
 }
 
 // ---------- the finished track: the recording and its drums as one new file ----------
-const F = { what: 'mix', kind: 'mp3', wet: 0, busy: '', out: null, more: false, run: null };
+const F = { what: 'mix', kind: 'mp3', part: 'all', wet: 0, busy: '', out: null, run: null };
 function forget() { if (F.out && F.out.url) URL.revokeObjectURL(F.out.url); F.out = null; }
-function openFin() { forget(); F.busy = ''; F.what = hasSong() ? 'mix' : 'drums'; F.kind = 'mp3'; F.more = false; drawFin(); $('d-fin').showModal(); $('d-fin').scrollTop = 0; }
+function openFin(part) { forget(); F.busy = ''; F.what = hasSong() ? 'mix' : 'drums'; F.part = part === 'loop' && segOn() ? 'loop' : 'all'; F.kind = F.part === 'loop' ? 'wav' : 'mp3'; drawFin(); $('d-fin').showModal(); $('d-fin').scrollTop = 0; }
 function drawFin() {
-  const song = hasSong(), o = F.out, stems = F.kind === 'stems', mix = !stems && song && F.what === 'mix', len = t => Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0');
+  const song = hasSong(), o = F.out, stems = F.kind === 'stems', loop = !stems && F.part === 'loop' && segOn(), mix = !stems && song && F.what === 'mix', len = t => t < 10 ? t.toFixed(1) + ' seconds' : Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0'), K = { mp3: 'MP3', wav: 'WAV', stems: 'stems' }[F.kind];
   $('finb').innerHTML = `<div class="r"><h2 class="x">Make the finished track</h2><button data-a="close">${F.busy ? 'Cancel' : 'Done'}</button></div>
   <p>${stems ? 'One stereo WAV for each drum you used, in a ZIP. Import them all at zero in Ardour.' : song ? (mix ? `One new file with ${esc(audio.name)} and its drums mixed together. Your recording and your beat stay as they are.` : 'One new file with just the drums, timed so they line up with your recording.') : S.song ? `This device doesn’t have ${esc(S.song.name)}, so this will be just the drums. Load it on the Song tab to mix the two.` : 'There’s no recording in this beat, so this will be just the drums. Load one on the Song tab to mix the two.'}</p>
   <label class="sl"><span>Track name</span><output></output><input type="text" id="fname" maxlength="80" value="${esc(F.name === undefined ? S.name : F.name)}" style="grid-column:1/-1" ${F.busy ? 'disabled' : ''}></label>
+  <div class="card"><h3>Kind of file</h3>${chips('fk', [['mp3', 'MP3'], ['wav', 'WAV'], ['stems', 'Separate drum WAVs']], F.kind)}<p>${F.kind === 'mp3' ? 'Small, and plays anywhere.' : stems ? 'For mixing in a recording program.' : 'Full quality, for recording programs. A much bigger file.'}</p>${!stems && segOn() ? `<h3>How much of it</h3>${chips('fp', [['all', 'The whole song'], ['loop', 'Just ' + segName(1)]], F.part)}${loop ? `<p>Cut exactly from Start to Stop.${F.kind === 'wav' ? ' It repeats without a gap.' : ' Pick WAV if you want it to repeat without a gap.'}</p>` : ''}` : ''}${song && !stems ? `<h3>What goes in it</h3>${chips('fw', [['mix', 'Recording and drums'], ['drums', 'Just the drums']], F.what)}` : ''}${F.kind === 'wav' && !loop && song ? '<p>It starts exactly where your recording starts, so it lines up on a track.</p>' : ''}${stems ? (ducksDrums() || rack().some(l => S.tracks[l.id].ins.some(x => x.on)) ? chips('wet', [[0, `Leave effects${ducksDrums() ? ' and ducking' : ''} off`], [1, `Print each voice’s own effects${ducksDrums() ? ' and ducking' : ''}`]], F.wet) : '') + '<p>Every played voice is included, even when muted. Stems keep each voice’s level, tone and pan. The room, the buses and the drum bus are left for your mix. Each WAV starts at the same zero and keeps its original level in 32-bit float.</p>' + (ducksSong() ? '<p>Your recording isn’t in here, so it won’t be dipping. Ducking shows up in the MP3 and the WAV.</p>' : '') : ''}</div>
   ${mix ? `<div class="card"><div class="r"><h3 class="x">Balance</h3><button data-a="listen">${E.on ? 'Pause' : 'Listen'}</button></div>${slide('Recording', 'song.vol', 0, 1.5, .01)}${slide('Drums', 'fx.drums', 0, 1.5, .01)}</div>` : ''}
   ${song && S.speed !== 1 ? `<p>It will play at ${pct(S.speed)} speed, the way you have it set now.</p>` : ''}
-  ${F.busy ? `<div class="card" role="status"><p id="finp">${esc(F.busy)}</p><div class="bar1"><i id="finbar"></i></div></div>` : o ? `<div class="card"><h3>It’s ready</h3><p style="overflow-wrap:anywhere">${esc(o.name)}, ${len(o.secs)}, ${(o.blob.size / 1048576).toFixed(1)} MB</p>${o.play ? `<audio controls src="${o.play}" id="finau"></audio>` : ''}<button class="go" data-a="save">Save or send it</button></div>` : ''}
-  <button class="${o ? '' : 'go'}" data-a="make" ${F.busy ? 'disabled' : ''}>${o ? 'Make it again' : stems ? 'Make the stems' : 'Make the track'}</button>
-  <button data-a="more" aria-expanded="${F.more}">${F.more ? 'Fewer choices' : 'Other versions'}</button>
-  ${F.more ? `<div class="card">${song && !stems ? `<h3>What goes in it</h3>${chips('fw', [['mix', 'Recording and drums'], ['drums', 'Just the drums']], F.what)}` : ''}<h3>Kind of file</h3>${chips('fk', [['mp3', 'MP3, plays anywhere'], ['wav', 'WAV, for recording programs'], ['stems', 'Separate drum WAVs']], F.kind)}${F.kind === 'wav' ? '<p>It comes inside a .zip, at full quality. It starts exactly where your recording starts, so it lines up on a track.</p>' : stems ? (ducksDrums() || rack().some(l => S.tracks[l.id].ins.some(x => x.on)) ? chips('wet', [[0, `Leave effects${ducksDrums() ? ' and ducking' : ''} off`], [1, `Print each voice’s own effects${ducksDrums() ? ' and ducking' : ''}`]], F.wet) : '') + '<p>Every played voice is included, even when muted. Stems keep each voice’s level, tone and pan. The room, the buses and the drum bus are left for your mix. Each WAV starts at the same zero and keeps its original level in 32-bit float.</p>' + (ducksSong() ? '<p>Your recording isn’t in here, so it won’t be dipping. Ducking shows up in the MP3 and the WAV.</p>' : '') : ''}</div>` : ''}`;
+  ${F.busy ? `<div class="card" role="status"><p id="finp">${esc(F.busy)}</p><div class="bar1"><i id="finbar"></i></div></div>` : o ? `<div class="card"><h3>It’s ready</h3><p style="overflow-wrap:anywhere">${esc(o.name)}, ${len(o.secs)}, ${(o.blob.size / 1048576).toFixed(1)} MB</p>${o.play ? `<audio controls src="${o.play}" id="finau"${loop ? ' loop' : ''}></audio>` : ''}<button class="go" data-a="save">Save or send it</button></div>` : ''}
+  <button class="${o ? '' : 'go'}" data-a="make" ${F.busy ? 'disabled' : ''}>${o ? 'Make it again' : 'Make the ' + K}</button>`;
 }
 async function makeFin() {
   if (F.busy) return;
@@ -902,7 +910,7 @@ async function makeFin() {
     $('finbar').style.width = Math.round(p * 100) + '%';
   };
   const name = (F.name === undefined ? S.name : F.name).trim() || 'Untitled beat';
-  const mix = hasSong() && F.what === 'mix', base = fname(name) + (mix || !S.song ? '' : ' drums');
+  const mix = hasSong() && F.what === 'mix', loop = kind !== 'stems' && F.part === 'loop' && segOn() ? segSpan() : null, base = fname(name + (mix || !S.song ? '' : ' drums') + (loop ? ' ' + segName().toLowerCase().replace(/ ?– ?/, '-') : ''));
   F.busy = kind === 'stems' ? 'Preparing drum stems…' : 'Mixing…';
   drawFin(); await new Promise(r => setTimeout(r, 60));
   try {
@@ -911,7 +919,7 @@ async function makeFin() {
       const out = await makeStems(name, say, run.signal);
       checkRendering(run.signal); F.out = out;
     } else {
-      const m = await mixdown(mix), secs = m.l.length / m.sr;
+      const m = await mixdown(mix, loop), secs = m.l.length / m.sr;
       checkRendering(run.signal);
       if (mix || kind === 'mp3') level(m);
       say(kind === 'mp3' ? 'Making the MP3…' : 'Writing the WAV…', .3);
@@ -924,7 +932,7 @@ async function makeFin() {
         F.out = { blob, url, play: url, name: base + '.mp3', secs };
       } else {
         const w = toWav(m), url = URL.createObjectURL(new Blob([w], { type: 'audio/wav' }));
-        F.out = { blob: zip([[base + '.wav', w]]), url, play: url, name: base + '.zip', secs };
+        F.out = { blob: new Blob([w], { type: 'audio/wav' }), url, play: url, name: base + '.wav', secs };
       }
     }
   } catch (e) {
@@ -942,7 +950,7 @@ $('finb').addEventListener('input', e => { if (e.target.id === 'fname') F.name =
 $('finb').addEventListener('change', e => { if (F.busy) return; if (e.target.type === 'range' || e.target.id === 'fname') { if (F.out) { forget(); setTimeout(drawFin, 0); } } });
 $('finb').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || F.busy && b.dataset.a !== 'close') return; const a = b.dataset.a, x = b.parentNode.dataset.box; if (a === 'close') { $('d-fin').close(); return; }
-  if (a === 'listen') { if (E.on) stop(); else { S.loop = null; drawHead(); play({ at: 0 }).then(drawFin); } drawFin(); } if (a === 'more') { F.more = !F.more; drawFin(); } if (x === 'wet') { F.wet = +b.dataset.v; forget(); drawFin(); } if (x === 'fw' || x === 'fk') { F[x === 'fw' ? 'what' : 'kind'] = b.dataset.v; forget(); drawFin(); }
+  if (a === 'listen') { if (E.on) stop(); else if (F.part === 'loop' && segOn()) play({ at: segSpan().from }).then(drawFin); else { S.loop = null; drawHead(); play({ at: 0, all: 1 }).then(drawFin); } drawFin(); } if (x === 'wet') { F.wet = +b.dataset.v; forget(); drawFin(); } if (x === 'fw' || x === 'fk' || x === 'fp') { F[{ fw: 'what', fk: 'kind', fp: 'part' }[x]] = b.dataset.v; forget(); drawFin(); }
   if (a === 'make') makeFin(); if (a === 'save' && F.out) { const au = $('finau'), out = F.out; if (au) au.pause(); give(out.blob, out.name).then(ok => ok && toast('“' + out.name + '” is on its way')); }
 });
 $('d-fin').addEventListener('close', () => { if (F.run) F.run.abort(); F.run = null; F.busy = ''; forget(); if (E.on) stop(); });
@@ -952,12 +960,12 @@ let toastT; function toast(m, ms = 2600) { const t = $('toast'); t.textContent =
 const press = (box, v) => box.querySelectorAll('[data-v]').forEach(b => b.setAttribute(box.id === 'tabs' ? 'aria-selected' : 'aria-pressed', b.dataset.v === String(v)));
 const count = p => Object.values(p.hits).reduce((a, h) => a + Object.keys(h).length, 0);
 const PLAY = 'M7 3.500v17l14-8.500z', PAUSE = 'M5 3.500h5v17H5zM14 3.500h5v17h-5z';
-function drawPlay() { if (E.on) ui.armed = false; drawBack(); drawRec(); $('ppi').setAttribute('d', E.on ? PAUSE : PLAY); $('pplay').setAttribute('aria-label', E.on ? 'Pause' : 'Play'); if ($('d-map').open) { mapInfo(); if (!E.on) $('maph').hidden = true; } $('pi').setAttribute('d', E.on ? PAUSE : PLAY); $('play').setAttribute('aria-label', E.on ? 'Pause' : 'Play'); const p = $('sp'); if (p) p.textContent = E.on ? 'Pause' : 'Play'; const q = $('finb').querySelector('[data-a=listen]'); if (q) q.textContent = E.on ? 'Pause' : 'Listen'; }
+function drawPlay() { if (E.on) ui.armed = false; drawBack(); drawRec(); $('ppi').setAttribute('d', E.on ? PAUSE : PLAY); $('pplay').setAttribute('aria-label', E.on ? 'Pause' : 'Play'); if ($('d-map').open) { mapInfo(); if (!E.on) $('maph').hidden = true; } $('pi').setAttribute('d', E.on ? PAUSE : PLAY); $('gpi').setAttribute('d', E.on ? PAUSE : PLAY); $('gplay').setAttribute('aria-label', E.on ? 'Pause' : 'Play'); $('play').setAttribute('aria-label', E.on ? 'Pause' : 'Play'); const p = $('sp'); if (p) p.textContent = E.on ? 'Pause' : 'Play'; const q = $('finb').querySelector('[data-a=listen]'); if (q) q.textContent = E.on ? 'Pause' : 'Listen'; }
 const times = n => n === 0 ? 'plays until you stop it' : n === 1 ? 'plays once' : 'plays ' + n + ' times';
 const bpmText = v => (Math.round(v * 100) / 100).toString();
 function drawHead() {
   $('nm').textContent = S.name + (dirty && !C.id ? ' •' : ''); drawWho(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; if (document.activeElement !== $('bpm')) { const e = $('bpm'), v = bpmText(S.bpm); e.value = v; e.style.fontSize = ''; const w = e.clientWidth / (v.replace('.', '').length * .64 + (v.includes('.') ? .34 : 0)); if (w < parseFloat(getComputedStyle(e).fontSize)) e.style.fontSize = Math.max(16, Math.floor(w)) + 'px'; }
-  const r = hasSong() ? S.speed : 1; $('bl').textContent = hasSong() && S.song.map ? S.song.heard ? 'BPM from song' : 'BPM from your taps' : r !== 1 ? 'BPM, sounding at ' + bpmText(Math.round(S.bpm * r * 10) / 10) : beat() === 24 ? 'BPM, dotted quarter' : 'BPM'; const lp = S.loop ? S.pats.findIndex(p => p.id === S.loop) : -1; $('loop').textContent = lp < 0 ? 'Loop ' + lab(cur()) : 'Looping ' + lab(lp); $('loop').setAttribute('aria-pressed', lp >= 0); const rp = lp < 0 ? S.rep.song : S.rep.beat; $('repn').textContent = rp ? rp + '×' : '∞'; $('rep').setAttribute('aria-label', 'Repeat: ' + times(rp)); $('sig').value = S.sig; $('click').setAttribute('aria-pressed', ui.click);
+  const r = hasSong() ? S.speed : 1; $('bl').textContent = hasSong() && S.song.map ? S.song.heard ? 'BPM from song' : 'BPM from your taps' : r !== 1 ? 'BPM, sounding at ' + bpmText(Math.round(S.bpm * r * 10) / 10) : beat() === 24 ? 'BPM, dotted quarter' : 'BPM'; const lp = S.loop ? S.pats.findIndex(p => p.id === S.loop) : -1; $('loop').textContent = segOn() ? segName() : lp < 0 ? 'Loop ' + lab(cur()) : 'Looping ' + lab(lp); $('loop').setAttribute('aria-pressed', lp >= 0 || segOn()); const rp = segOn() ? 0 : lp < 0 ? S.rep.song : S.rep.beat; $('repn').textContent = rp ? rp + '×' : '∞'; $('rep').setAttribute('aria-label', 'Repeat: ' + times(rp)); $('sig').value = S.sig; $('click').setAttribute('aria-pressed', ui.click);
 }
 function drawPats() {
   const el = $('pats'), x = el.scrollLeft, c = cur(); el.innerHTML = S.pats.map((p, i) => `<button data-i="${i}" style="--c:${col(p.k)}" class="${i === c ? 'on' : ''}" aria-pressed="${i === c}" aria-label="Section ${lab(i)} ${esc(p.name)}${i === c ? ', tap for its settings' : ''}"><i${count(p) ? '' : ' class="e"'}></i>${lab(i)}${i === c && p.name ? ' ' + esc(p.name) : ''}${C.who.filter(w => w.sec === p.id).map(w => `<em style="background:${w.color}">${esc(w.ini)}</em>`).join('')}</button>`).join('');
@@ -966,8 +974,9 @@ function drawPats() {
 
 // The grid is the whole song. Only the bars near the screen exist as elements; the rest is empty width.
 // A column is Z3 thirds of a slot wide: in triplet view three columns take the room of two.
-const GW = 128, RH = 48, CW = { 8: 44, 4: 36, 2: 34, 1: 34 }, cw = () => CW[ui.zoom], Z3 = () => ui.zoom * (ui.tri ? 2 : 3), bw = () => steps() * 3 / Z3() * cw(), view = () => Math.max(60, $('gs').clientWidth - GW), hd = () => hasSong() ? 82 : 54, shown = new Map;
-const gridLanes = () => S.rack.map(id => id ? lane(id) : null);   // null is an empty slot
+let GW = 128, RH = 48;                                        // the names' width and a row's height. Both shrink when the grid goes sideways
+const CW = { 8: 44, 4: 36, 2: 34, 1: 34 }, cw = () => cwOf(ui.zoom), Z3 = () => ui.zoom * (ui.tri ? 2 : 3), bw = () => steps() * 3 / Z3() * cw(), view = () => Math.max(60, $('gs').clientWidth - GW), hd = () => mine.side ? hasSong() ? 64 : 46 : hasSong() ? 82 : 54, shown = new Map;
+const gridLanes = () => mine.side ? rack() : S.rack.map(id => id ? lane(id) : null);   // null is an empty slot
 function cellHTML(H, o, c, bt) {                              // class and inner markup for one cell
   const z = Z3(), q = c * z, s0 = Math.floor(q / 3), off = q % 3; let bi = 0; while (bi + 1 < bt.length && bt[bi + 1] * 3 <= q) bi++;
   let h = H && H[o + s0]; if (h && (h[2] | 0) !== off) h = null; let cls = 'c' + (bi % 2 ? '' : ' b') + (!off && bt.includes(s0) ? ' q' : ui.zoom < 4 && q % 24 === 0 ? ' m' : ''), inn = ''; if (h) { cls += ' l' + h[0]; if (h[1]) inn = `<b>${h[1] > 0 ? '+' : ''}${h[1]}</b>`; }
@@ -1003,9 +1012,9 @@ function fillBars() {
   for (let i = Math.max(0, Math.floor(lo / w)); i < Math.min(n, Math.ceil(hi / w)); i++) ps.forEach(([a, b], j) => { if (i * w + b * px > lo && i * w + a * px < hi) want.set(i * 8 + j, [i, a, b]); });
   for (const [k, el] of shown) if (!want.has(k)) { el.remove(); shown.delete(k); }
   if (moved) for (const [k, el] of shown) fillRows(el, want.get(k), ra, rb);
-  for (const [k, [i, a, b]] of want) if (!shown.has(k)) { const el = document.createElement('div'), [si, pb] = lay().at[i]; el.className = 'bar' + (pb || a ? '' : ' s0'); el.dataset.b = i; el.style.cssText = `left:${i * w + a * px}px;width:${(b - a) * px}px;--c:${col(S.pats[si].k)}`; el.innerHTML = partHTML(i, a, b); fillRows(el, [i, a, b], ra, rb); $('bb').append(el); shown.set(k, el); if (hasSong()) wave(el.querySelector('.wv'), i, a / steps(), b / steps(), (b - a) * px); }
+  for (const [k, [i, a, b]] of want) if (!shown.has(k)) { const el = document.createElement('div'), [si, pb] = lay().at[i]; el.className = 'bar' + (pb || a ? '' : ' s0') + (!a && i === segBar() ? ' ls' : ''); el.dataset.b = i; el.style.cssText = `left:${i * w + a * px}px;width:${(b - a) * px}px;--c:${col(S.pats[si].k)}`; el.innerHTML = partHTML(i, a, b); fillRows(el, [i, a, b], ra, rb); $('bb').append(el); shown.set(k, el); if (hasSong()) wave(el.querySelector('.wv'), i, a / steps(), b / steps(), (b - a) * px); }
 }
-function wave(cv, i, from, to, w) { const H = 28, dpr = Math.min(2, devicePixelRatio || 1), g = cv.getContext('2d'), a0 = barF(i), all = barF(i + 1) - a0, a = a0 + all * from, d = all * (to - from), pk = audio.pk; cv.width = w * dpr; cv.height = H * dpr; g.scale(dpr, dpr); g.fillStyle = '#b99aff'; for (let x = 0; x < w; x += 3) { const k = Math.floor((a + d * x / w) * 100), e = Math.max(k + 1, Math.floor((a + d * (x + 3) / w) * 100)); let m = 0; for (let j = Math.max(0, k); j < e && j < pk.length; j++) if (pk[j] > m) m = pk[j]; const v = Math.max(.6, m * 12); g.fillRect(x, 14 - v, 2, v * 2); } }
+function wave(cv, i, from, to, w) { const H = mine.side ? 18 : 28, mid = H / 2, dpr = Math.min(2, devicePixelRatio || 1), g = cv.getContext('2d'), a0 = barF(i), all = barF(i + 1) - a0, a = a0 + all * from, d = all * (to - from), pk = audio.pk; cv.width = w * dpr; cv.height = H * dpr; g.scale(dpr, dpr); g.fillStyle = '#b99aff'; for (let x = 0; x < w; x += 3) { const k = Math.floor((a + d * x / w) * 100), e = Math.max(k + 1, Math.floor((a + d * (x + 3) / w) * 100)); let m = 0; for (let j = Math.max(0, k); j < e && j < pk.length; j++) if (pk[j] > m) m = pk[j]; const v = Math.max(.6, m * (mid - 2)); g.fillRect(x, mid - v, 2, v * 2); } }
 const BOX = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.500h9M17 6.500h3M4 12h2M10 12h10M4 17.500h8M16 17.500h4"/><circle cx="15" cy="6.500" r="2"/><circle cx="8" cy="12" r="2"/><circle cx="14" cy="17.500" r="2"/></svg>';
 const HITS = ['', 'Soft', 'Normal', 'Accent', 'Flam'], withHit = l => { const t = S.tracks[l.id], h = t.hit; return [verOf(l), h && h !== ui.brush && HITS[h], t.tap && speedName(t.tap)].filter(Boolean).join(' · '); };
 // A voice named for its instrument and then its version, like Udu slap, is shown with the part that tells it apart on top and the instrument underneath.
@@ -1014,12 +1023,12 @@ const echoed = (l, v) => { const q = split2(l); return q ? q[1] : l.name.toLower
 const verOf = l => l.own && !strikeKeys(S.own[l.id]).every(k => own.has(k)) ? 'Sound not here yet' : echoed(l, l.vars[S.tracks[l.id].v]), numHTML = (l, full) => { const q = !full && split2(l), m = /^(.*\S) (\d+)$/.exec(l.name); if (q) return `<em>${esc(q[0])}</em>${m ? m[2] : ''}`; return m && m[2] === '1' && !rack().some(x => x.name === m[1] + ' 2') ? `<em>${esc(m[1])}</em>` : m ? `<em>${esc(m[1])}</em>${m[2]}` : `<em>${l.nm}</em>`; };
 const plainName = (l, full) => numHTML(l, full).split('<em>').join('').split('</em>').join(' ').trim();
 function drawGrid() {
-  settle(); const L = GL = gridLanes(), any = anySolo(), g = $('grid'), w = bw(), n = nbars(), x = $('gs').scrollLeft, h = hd(); g.style.setProperty('--cw', cw() + 'px'); g.style.width = GW + n * w + Math.max(176, view() - w) + 'px'; g.style.height = h + L.length * RH + 'px';
+  settle(); sideFit(); const L = GL = gridLanes(), any = anySolo(), short = mine.side && codesFor(L), g = $('grid'), w = bw(), n = nbars(), x = $('gs').scrollLeft, h = hd(); g.style.setProperty('--cw', cw() + 'px'); g.style.setProperty('--rh', RH + 'px'); g.style.width = GW + n * w + Math.max(176, view() - w) + 'px'; g.style.height = h + L.length * RH + 'px';
   const none = !L.some(Boolean); $('p-beat').classList.toggle('bare', none); $('start').hidden = !none; g.style.height = h + (L.length + 1) * RH + 10 + 'px'; g.style.setProperty('--gh', h + L.length * RH + 'px');
   $('labs').innerHTML = `<div class="cn" style="height:${h}px"><button id="starts">Starter beats</button><button id="say" aria-label="Column names: ${ui.say ? 'counting, 1 e and a. Switch to step numbers' : 'step numbers. Switch to counting, 1 e and a'}">${ui.say ? '1 e &amp; a' : '1 2 3 4'}<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 10l-2.5-2.5L4 5M2 7.5h9M12 6l2.5 2.5L12 11M14 8.5H5" transform="translate(0 .5)"/></svg></button>${hasSong() ? '<span>Recording</span>' : ''}</div>`
-    + L.map((l, j) => { if (!l) return `<button class="slot" data-slot="${j}" aria-label="Empty slot ${j + 1}. Pick a voice"><b>+</b><span>Empty</span></button>`; const t = S.tracks[l.id]; return `<div class="vl"><button class="lab${t.mute || (any && !t.solo) ? ' off' : ''}" data-id="${l.id}" aria-label="${l.nm}, ${verOf(l)}. Tap to hear it. Hold to duplicate or delete it"><span>${numHTML(l)}</span><small>${withHit(l)}${t.tune ? ' ' + (t.tune > 0 ? '+' : '') + t.tune : ''}</small></button><button class="bx" data-box="${l.id}" aria-label="Options for ${l.nm}">${BOX}</button></div>`; }).join('')
-    + `<button class="slot" id="addslot" data-slot="${L.length}" aria-label="Add a voice"><b>+</b></button>`;
-  for (const el of shown.values()) el.remove(); shown.clear(); mark(); $('gs').scrollLeft = x; fillBars(); $('endadd').style.left = GW + n * w + 14 + 'px'; $('endadd').style.top = h + 14 + 'px'; press($('zoom'), ui.zoom); for (const b of $('zoom').children) { const v = +b.dataset.v; b.textContent = '1/' + 64 / v + (ui.tri ? 'T' : ''); b.setAttribute('aria-label', '1/' + 64 / v + (ui.tri ? ' triplets' : ' notes')); b.hidden = ui.tri && v === 1; b.disabled = ui.tri && v === 8 && !fits(8); } $('tri').setAttribute('aria-pressed', ui.tri); press($('brush'), ui.brush); drawFollow();
+    + L.map((l, j) => { if (!l) return `<button class="slot" data-slot="${j}" aria-label="Empty slot ${j + 1}. Pick a voice"><b>+</b><span>Empty</span></button>`; const t = S.tracks[l.id]; if (short) return `<button class="lab${t.mute || (any && !t.solo) ? ' off' : ''}" data-id="${l.id}" aria-label="${l.nm}, ${verOf(l)}. Tap to hear it and see its name. Hold to duplicate or delete it">${esc(short[j])}</button>`; return `<div class="vl"><button class="lab${t.mute || (any && !t.solo) ? ' off' : ''}" data-id="${l.id}" aria-label="${l.nm}, ${verOf(l)}. Tap to hear it. Hold to duplicate or delete it"><span>${numHTML(l)}</span><small>${withHit(l)}${t.tune ? ' ' + (t.tune > 0 ? '+' : '') + t.tune : ''}</small></button><button class="bx" data-box="${l.id}" aria-label="Options for ${l.nm}">${BOX}</button></div>`; }).join('')
+    + `<button class="slot" id="addslot" data-slot="${mine.side && S.rack.includes('') ? S.rack.indexOf('') : S.rack.length}" aria-label="Add a voice"><b>+</b></button>`;
+  for (const el of shown.values()) el.remove(); shown.clear(); mark(); $('gs').scrollLeft = x; fillBars(); drawSeg(); $('endadd').style.left = GW + n * w + 14 + 'px'; $('endadd').style.top = h + 14 + 'px'; press($('zoom'), ui.zoom); for (const b of $('zoom').children) { const v = +b.dataset.v; b.textContent = '1/' + 64 / v + (ui.tri ? 'T' : ''); b.setAttribute('aria-label', '1/' + 64 / v + (ui.tri ? ' triplets' : ' notes')); b.hidden = ui.tri && v === 1; b.disabled = ui.tri && v === 8 && !fits(8); } $('tri').setAttribute('aria-pressed', ui.tri); press($('brush'), ui.brush); drawFollow();
 }
 function patch(i, id, c) { const b = $('bb').querySelector(`.bar[data-b="${i}"] [data-id="${id}"] [data-c="${c}"]`); if (!b) return; const [si, pb] = lay().at[i], [k, inn, on] = cellHTML(S.pats[si].hits[id], pb * BAR, c, beats()); b.className = k; b.innerHTML = inn; b.setAttribute('aria-pressed', !!on); }
 const following = () => ui.follow && !ui.hold, drawFollow = () => $('follow').setAttribute('aria-pressed', following());
@@ -1136,7 +1145,7 @@ function drawAll() { drawHead(); drawPats(); drawGrid(); drawMix(); drawPads(); 
 let seen = null;
 function frame() {
   if (!E.on) return; E.raf = requestAnimationFrame(frame); if (E.tap) return; const t = heard(); if (E.cin) drawCount(t); if (E.take) { takeRun(t); return; } ui.pos = clamp(fileAt(Math.max(t, E.T)), 0, endF());
-  if (ui.tab === 'beat') { mark(); if (following()) { const x = Math.max(0, xOf(ui.pos) - view() * .3), g = $('gs'); if (Math.abs(g.scrollLeft - x) > .5) g.scrollLeft = x; spot(); } } else if (ui.tab === 'song') paintPos(); if ($('d-map').open) mapHead();
+  if (ui.tab === 'beat') { mark(); if (following()) { const g = $('gs'), still = segStill(), x = still === null ? Math.max(0, xOf(ui.pos) - view() * .3) : still; if (Math.abs(g.scrollLeft - x) > .5) g.scrollLeft = x; spot(); } } else if (ui.tab === 'song') paintPos(); if ($('d-map').open) mapHead();
   if (ui.tab !== 'pads') return;
   // Flash every voice that landed since the previous frame, including chords.
   const since = seen === null ? t - .06 : seen;
@@ -1177,7 +1186,7 @@ $('voice').addEventListener('click', e => {
   if (box === 'var') { t.v = +b.dataset.v; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); drawGrid(); audition(id); return; } if (box === 'scope') { ui.scope = b.dataset.v; drawVoice(); return; } if (box === 'tap' || box === 'tapn' || box === 'hold') { t[box] = +b.dataset.v; if (box === 'tap') t.tapn = 0; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); if (box !== 'hold' || t.hold > 0) taste(id, box === 'hold' ? t.hold : t.tap, t.tap ? t.tapn || BURST[t.tap] : 4); return; } if (box === 'hit') { const v = +b.dataset.v; t.hit = v === ui.brush ? 0 : v; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); drawGrid(); audition(id, v, ui.pitch[id] || 0); return; } if (box === 'mono') { const x = { ...S.own[id] }; if (+b.dataset.v) x.m = 1; else delete x.m; S.own = { ...S.own, [id]: x }; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); return; }
   if (a === 'close') { if (!Object.keys(H).length) delete P.hits[id]; $('d-voice').close(); return; }
   if (a === 'trim') { if (!Object.keys(H).length) delete P.hits[id]; $('d-voice').close(); openOwn(id); return; }
-  if (a === 'fit' || b.dataset.fit || a === 'home') { if (!Object.keys(H).length) delete P.hits[id]; if (a === 'home') openHome(); else if (a === 'fit') fitOne(id); else tuneTo(id, +b.dataset.fit); return; }
+  if (a === 'fit' || b.dataset.fit || a === 'home') { if (!Object.keys(H).length) delete P.hits[id]; if (a === 'home') openHome(id); else if (a === 'fit') fitOne(id); else tuneTo(id, +b.dataset.fit); return; }
   if (a === 'mute' || a === 'solo') { t[a] = t[a] ? 0 : 1; ready().apply(); if (a === 'solo') saySolo(); }
   if (a === 'p+' || a === 'p-') { ui.pitch[id] = clamp((ui.pitch[id] || 0) + (a === 'p+' ? 1 : -1), -24, 24); audition(id, 2, ui.pitch[id]); }
   if (a === 'reset') { const d = newTracks([lane(id)])[id]; Object.assign(t, d, { v: t.v, tap: t.tap, tapn: t.tapn, hold: t.hold }); ready().apply(); audition(id); }
@@ -1208,26 +1217,28 @@ function noteHz(id) {
   const l = lane(id), v = S.tracks[id].v; if (!l.own) return l.hz && l.hz[v] || 0; const clip = own.get(strikeKeys(S.own[id])[0]); if (!clip) return 0; const M = clip.note || (clip.note = {});
   if (M[v] === undefined) try { M[v] = findNote(CLIP.shape(clip.pcm, clip.rate, clip.rate, { v, tune: 0, dec: 1 }), clip.rate); } catch (e) { M[v] = 0; } return M[v];
 }
+const cleanHome = h => ({ n: num(h.n, 0, 0, 11) | 0, m: h.m ? 1 : 0, c: Math.round(num(h.c, 0, -50, 50)), by: h.by ? 1 : 0 });
+const ownHome = id => S.tracks[id] && S.tracks[id].home || null, homeOf = id => ownHome(id) || S.home;   // what a drum is tuned against: its own note if you gave it one, or else the song's
 const keyName = h => NOTE[h.n] + (h.m ? ' minor' : ' major'), FITS = [[0, 'the home note'], [7, 'the fifth']], midi = f => 69 + 12 * Math.log2(f / 440);
 // Where a voice stands against the song: the semitones each choice would set, which one it's on already, and the one to suggest. Every octave counts, so it goes to the nearest. The home note wins unless the fifth is more than a semitone closer.
 function fitOf(id) {
-  const hz = noteHz(id), h = S.home; if (!hz || !h) return null; const t = S.tracks[id], now = t.tune + t.fine / 100, m = midi(hz), gap = (k, st) => { const d = (h.n + k + h.c / 100 - m - st) % 12; return d > 6 ? d - 12 : d < -6 ? d + 12 : d; }, on = FITS.findIndex(([k]) => Math.abs(gap(k, now)) < .03), from = on < 0 ? now : 0;
-  const to = FITS.map(([k]) => { const st = from + gap(k, from); return st > 24 ? st - 12 : st < -24 ? st + 12 : st; }), far = i => Math.abs(to[i] - from); return { hz, now, on, to, best: far(0) <= far(1) + 1 ? 0 : 1 };
+  const hz = noteHz(id), h = homeOf(id); if (!hz || !h) return null; const t = S.tracks[id], now = t.tune + t.fine / 100, m = midi(hz), gap = (k, st) => { const d = (h.n + k + h.c / 100 - m - st) % 12; return d > 6 ? d - 12 : d < -6 ? d + 12 : d; }, on = FITS.findIndex(([k]) => Math.abs(gap(k, now)) < .03), from = on < 0 ? now : 0;
+  const to = FITS.map(([k]) => { const st = from + gap(k, from); return st > 24 ? st - 12 : st < -24 ? st + 12 : st; }), far = i => Math.abs(to[i] - from); return { h, hz, now, on, to, best: far(0) <= far(1) + 1 ? 0 : 1 };
 }
-const noteAt = (hz, st) => noteOf(hz * Math.pow(2, st / 12)), goal = (f, i) => { const n = Math.round(midi(f.hz) + f.to[i] - S.home.c / 100); return NOTE[(n % 12 + 12) % 12] + (Math.floor(n / 12) - 1); }, goalNow = f => goal({ ...f, to: [f.now] }, 0);   // goal: the note's name in the song's own tuning, so a guitar that's a little flat doesn't change what it's called
+const noteAt = (hz, st) => noteOf(hz * Math.pow(2, st / 12)), goal = (f, i) => { const n = Math.round(midi(f.hz) + f.to[i] - f.h.c / 100); return NOTE[(n % 12 + 12) % 12] + (Math.floor(n / 12) - 1); }, goalNow = f => goal({ ...f, to: [f.now] }, 0);   // goal: the note's name in the song's own tuning, so a guitar that's a little flat doesn't change what it's called
 function fitHTML(id) {
-  const l = lane(id), hz = noteHz(id), h = S.home; if (!hz) return l.own && !own.has(strikeKeys(S.own[id])[0]) ? '' : '<p>This sound doesn’t hold a steady note, so there’s nothing to line up. Set Pitch by ear.</p>';
+  const l = lane(id), hz = noteHz(id), h = homeOf(id), mineH = ownHome(id); if (!hz) return l.own && !own.has(strikeKeys(S.own[id])[0]) ? '' : '<p>This sound doesn’t hold a steady note, so there’s nothing to line up. Set Pitch by ear.</p>';
   if (ui.homing) return '<p role="status">Listening to your song for its home note…</p>';
   if (!h) return `<button class="tall" data-a="fit">Tune it to my song<small>${hasSong() ? 'Listens for the song’s home note, then moves this drum to fit.' : 'Pick the song’s home note, then this drum moves to fit.'}</small></button>`;
-  const f = fitOf(id); return `${f.on < 0 ? `<button class="tall" data-a="fit">Tune it to my song<small>${noteAt(hz, f.now)} now. ${goal(f, f.best)} is the closest fit, ${FITS[f.best][1]}.</small></button>` : `<p>In tune with your song, on ${FITS[f.on][1]}. Both dials still move it.</p>`}<div class="r">${FITS.map(([k], i) => `<button class="x two" data-fit="${i}" aria-pressed="${f.on === i}">${NOTE[(h.n + k) % 12]}<small>${i ? 'Fifth' : 'Home note'}</small></button>`).join('')}<button class="x two" data-a="home">${keyName(h)}<small>Change it</small></button></div>`;
+  const f = fitOf(id); return `${f.on < 0 ? `<button class="tall" data-a="fit">${mineH ? 'Tune it to its home note' : 'Tune it to my song'}<small>${noteAt(hz, f.now)} now. ${goal(f, f.best)} is the closest fit, ${FITS[f.best][1]}.</small></button>` : `<p>${mineH ? `On ${f.on ? 'the fifth of ' : ''}its own home note. The other drums keep theirs.` : `In tune with your song, on ${FITS[f.on][1]}.`} Both dials still move it.</p>`}<div class="r">${FITS.map(([k], i) => `<button class="x two" data-fit="${i}" aria-pressed="${f.on === i}">${NOTE[(h.n + k) % 12]}<small>${i ? 'Fifth' : 'Home note'}</small></button>`).join('')}<button class="x two" data-a="home" aria-label="Change the home note for ${l.nm} only. It’s ${mineH ? NOTE[h.n] : keyName(h)} now">${mineH ? 'Its own' : keyName(h)}<small>Change it</small></button></div>`;
 }
 function tuneTo(id, i, quiet) {
   const f = fitOf(id); if (!f) return; const t = S.tracks[id], st = f.to[i], l = lane(id); t.tune = Math.round(st); t.fine = Math.round((st - t.tune) * 100); ready().apply(); commit(); drawGrid(); redraw(); if (!E.on || !quiet) audition(id);
-  toast(`${l.name} is on ${goal(f, i)} now, ${FITS[i][1]} of ${keyName(S.home)}. It was ${noteAt(f.hz, f.now)}.`, 3600);
+  toast(`${l.name} is on ${goal(f, i)} now, ${ownHome(id) ? i ? 'the fifth of its own home note' : 'its own home note' : FITS[i][1] + ' of ' + keyName(f.h)}. It was ${noteAt(f.hz, f.now)}.`, 3600);
 }
 function redraw() { if ($('d-voice').open) { const y = $('d-voice').scrollTop; drawVoice(); $('d-voice').scrollTop = y; } if ($('d-home').open) drawHome(); drawSong(); }
 async function fitOne(id) {                                    // one tap: find the home note if nobody has yet, then move the drum
-  if (!S.home && !hasSong()) { openHome(); return; } if (!S.home && !await findHome()) return; if (!lane(id) || !S.home) return; const f = fitOf(id); if (!f) return; if (f.on >= 0) { redraw(); audition(id); toast(`${lane(id).name} already fits ${keyName(S.home)}.`); return; } tuneTo(id, f.best);
+  if (!homeOf(id) && !hasSong()) { openHome(); return; } if (!homeOf(id) && !await findHome()) return; if (!lane(id) || !homeOf(id)) return; const f = fitOf(id); if (!f) return; if (f.on >= 0) { redraw(); audition(id); toast(`${lane(id).name} already fits ${ownHome(id) ? NOTE[f.h.n] : keyName(f.h)}.`); return; } tuneTo(id, f.best);
 }
 async function findHome() {
   if (ui.homing || !hasSong()) return false; const a = audio; ui.homing = true; ui.heard = null; redraw(); let o = null; try { const x = oneEar(a.buf); o = await job({ k: 'key', x, sr: a.buf.sampleRate }, [x.buffer]); } catch (e) {} ui.homing = false;
@@ -1236,23 +1247,32 @@ async function findHome() {
 }
 const heardHere = () => ui.heard && hasSong() && ui.heard.key === audio.key ? ui.heard : null;
 function setHome(n, m) { const q = heardHere(); S.home = { n, m, c: q ? q.c : S.home ? S.home.c : 0, by: 1 }; commit(); redraw(); hearHome(); }
+// One drum's own home note. It moves that drum there and leaves the song's note, and every other drum, alone. Nothing as n puts it back on the song's.
+function setOwnHome(id, n) { const t = S.tracks[id], h = S.home; if (n === null) { delete t.home; if (!h) { commit(); redraw(); return; } } else t.home = { n, m: h ? h.m : 0, c: h ? h.c : 0, by: 1 }; const f = fitOf(id); if (f) tuneTo(id, n === null ? f.best : 0); else { commit(); redraw(); } }
 async function hearHome() {                                    // a soft chord on the home note, to hold up against the song
   const h = S.home; if (!h) return; ready(); if (!await unlock()) return; const t = ctx.currentTime + .02, out = ctx.createGain(), low = ctx.createBiquadFilter(); if (ui.chord) try { ui.chord.gain.cancelScheduledValues(t); ui.chord.gain.setTargetAtTime(0, t, .02); } catch (e) {} ui.chord = out; low.type = 'lowpass'; low.frequency.value = 1400; out.gain.setValueAtTime(0, t); out.gain.linearRampToValueAtTime(.2, t + .03); out.gain.setTargetAtTime(0, t + .5, .7); low.connect(out); out.connect(ctx.destination);
   for (const [st, g] of [[0, .9], [12, .5], [19, .35], [h.m ? 15 : 16, .35]]) { const s = ctx.createOscillator(), k = ctx.createGain(); s.type = 'triangle'; s.frequency.value = 440 * Math.pow(2, (48 + h.n + st + h.c / 100 - 69) / 12); k.gain.value = g; s.connect(k); k.connect(low); s.start(t); s.stop(t + 4); if (!st) s.onended = () => out.disconnect(); }
 }
 const offBy = c => Math.abs(c) < 6 ? '' : `<p>Your recording sits ${Math.abs(c)}¢ ${c < 0 ? 'below' : 'above'} standard tuning, so the drums go there too. 100¢ is one semitone.</p>`;
 function restCard() { const h = S.home; return `<div class="card"><div class="r"><h3 class="x">Home note</h3>${h ? `<span class="num">${keyName(h)}</span>` : ''}</div><p>The note your song comes to rest on. Once it’s known, a drum can be tuned to it in one tap.</p><button id="homeb">${h ? 'Change it, or tune a drum' : hasSong() ? 'Find the home note' : 'Pick the home note'}</button></div>`; }
-function openHome() { drawHome(); if (!$('d-home').open) $('d-home').showModal(); $('d-home').scrollTop = 0; }
+function openHome(id) { ui.homeFor = id && lane(id) ? id : null; drawHome(); if (!$('d-home').open) $('d-home').showModal(); $('d-home').scrollTop = 0; }
+function drawOwnHome(id) {                                     // the same box, opened from a drum's options: everything here is about that drum
+  const l = lane(id), h = ownHome(id), s = S.home, at = homeOf(id), f = fitOf(id); $('home').innerHTML = `<div class="r"><h2 class="x">Home note for ${l.nm}</h2><button data-a="close">Done</button></div><p>Only ${l.nm} moves. Your other drums${s ? ` stay with the song’s, ${keyName(s)}` : ' stay where they are'}.</p>
+  <div class="card"><div class="r"><h3 class="x" id="homen">${at ? NOTE[at.n] : 'Not set yet'}</h3><button data-play="${id}">Hear it</button></div><p>${h ? 'Its own note.' : at ? 'The same as the song.' : 'Pick a note and the drum goes to the closest one.'}${f ? ` It’s on ${f.on < 0 ? noteAt(f.hz, f.now) : goalNow(f)} now${f.on === 1 ? ', the fifth' : ''}.` : ''}</p></div>
+  <h3>Pick a note</h3><div class="chips twelve" data-box="on">${NOTE.map((n, i) => `<button data-v="${i}" aria-pressed="${!!at && at.n === i}">${n}</button>`).join('')}</div>${h ? `<button data-a="same">${s ? `Go back to the song’s, ${keyName(s)}` : 'Take its home note off'}</button>` : ''}<button data-a="song">Change it for the whole song</button>`;
+}
 function drawHome() {
+  if (ui.homeFor && !lane(ui.homeFor)) ui.homeFor = null; if (ui.homeFor && !ui.homing) { drawOwnHome(ui.homeFor); return; }
   const h = S.home, q = heardHere(), L = rack(), ring = L.filter(l => noteHz(l.id)), y = $('d-home').scrollTop, same = (a, b) => !!a && a.n === b.n && a.m === b.m;
   $('home').innerHTML = `<div class="r"><h2 class="x">Home note</h2><button data-a="close">Done</button></div><p>The note or chord your song sounds finished on.</p>
   ${ui.homing ? '<div class="card" role="status"><h3>Listening to your song…</h3><p>A few seconds for a full-length one.</p></div>' : `<div class="card"><div class="r"><h3 class="x" id="homen">${h ? keyName(h) : 'Not set yet'}</h3>${h ? '<button data-a="hear">Hear it</button>' : ''}</div>${h ? `<p>${h.by ? 'You picked this one.' : q && !q.sure ? 'That’s a best guess, and it was close. Play your song and tap Hear it. If it clashes, try the others.' : 'That’s what your song sounds like. Play it and tap Hear it to check.'}</p>${offBy(h.c)}` : ''}${q ? `<div class="sl"><span>It heard these, likeliest first</span></div><div class="chips">${q.list.map(z => `<button data-k="${z.n},${z.m}" aria-pressed="${same(h, z)}">${keyName(z)}</button>`).join('')}</div>` : ''}${hasSong() ? `<button data-a="find"${h ? '' : ' class="go"'}>${q || h ? 'Listen again' : 'Find it in my song'}</button>` : '<p>Load a song on the Song tab and it can listen for this. Or pick it here.</p>'}</div>`}
   <h3>Pick it yourself</h3><div class="chips twelve" data-box="hn">${NOTE.map((n, i) => `<button data-v="${i}" aria-pressed="${!!h && h.n === i}">${n}</button>`).join('')}</div><div class="seg" data-box="hm" aria-label="Major or minor"><button data-v="0" aria-pressed="${!!h && !h.m}" ${h ? '' : 'disabled'}>Major</button><button data-v="1" aria-pressed="${!!h && !!h.m}" ${h ? '' : 'disabled'}>Minor</button></div>
-  ${h ? `<h3>Tune a drum to it</h3>${ring.length ? `<ul class="lib">${ring.map(l => { const f = fitOf(l.id); return `<li><div><strong>${esc(l.name)}</strong><small>${f.on < 0 ? `${noteAt(f.hz, f.now)} now. ${goal(f, f.best)} fits, ${FITS[f.best][1]}.` : `On ${goalNow(f)}, ${FITS[f.on][1]}.`}</small></div>${f.on < 0 ? `<button class="go" data-tune="${l.id}">Tune it</button>` : `<button data-play="${l.id}">In tune</button>`}</li>`; }).join('')}</ul>` : ''}<p>${ring.length === L.length && L.length ? '' : ring.length ? 'The rest of your drums don’t hold a steady note, so they go with anything.' : 'Nothing in this beat holds a steady note yet. Most kicks, toms, congas and the udu do.'} To shift one by hand, open its options and move Pitch or Fine tune.</p>` : ''}`;
+  ${h ? `<h3>Tune a drum to it</h3>${ring.length ? `<ul class="lib">${ring.map(l => { const f = fitOf(l.id); return `<li><div><strong>${esc(l.name)}</strong><small>${f.on < 0 ? `${noteAt(f.hz, f.now)} now. ${goal(f, f.best)} fits, ${FITS[f.best][1]}.` : `On ${goalNow(f)}, ${ownHome(l.id) ? f.on ? 'the fifth of its own note' : 'its own home note' : FITS[f.on][1]}.`}</small></div>${f.on < 0 ? `<button class="go" data-tune="${l.id}">Tune it</button>` : `<button data-play="${l.id}">In tune</button>`}</li>`; }).join('')}</ul>` : ''}<p>${ring.length === L.length && L.length ? '' : ring.length ? 'The rest of your drums don’t hold a steady note, so they go with anything.' : 'Nothing in this beat holds a steady note yet. Most kicks, toms, congas and the udu do.'} To shift one by hand, open its options and move Pitch or Fine tune.</p>` : ''}`;
   $('d-home').scrollTop = y;
 }
 $('home').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, box = b.parentNode.dataset.box, h = S.home; if (d.a === 'close') { $('d-home').close(); return; } if (d.a === 'find') { findHome().then(ok => { if (ok) hearHome(); }); return; } if (d.a === 'hear') { hearHome(); return; }
+  if (d.a === 'song') { ui.homeFor = null; drawHome(); $('d-home').scrollTop = 0; return; } if (d.a === 'same') { setOwnHome(ui.homeFor, null); return; } if (box === 'on') { setOwnHome(ui.homeFor, +d.v); return; }
   if (d.k) { const [n, m] = d.k.split(',').map(Number); setHome(n, m); return; } if (box === 'hn') { setHome(+d.v, h ? h.m : 0); return; } if (box === 'hm') { setHome(h.n, +d.v); return; } if (d.tune) { const f = fitOf(d.tune); if (f) tuneTo(d.tune, f.best); return; } if (d.play) audition(d.play);
 });
 
@@ -2088,9 +2108,9 @@ $('bpm').addEventListener('focus', e => e.target.select()); $('bpm').addEventLis
 let taps = []; $('tap').addEventListener('pointerdown', e => { const t = e.timeStamp; if (taps.length && t - taps[taps.length - 1] > 2200) taps = []; taps.push(t); if (taps.length > 16) taps.shift(); if (taps.length > 3) { const n = taps.length; let sx = 0, sy = 0, xx = 0, xy = 0; taps.forEach((v, i) => { sx += i; sy += v; xx += i * i; xy += i * v; }); setBpm(Math.round(600000 / ((n * xy - sx * sy) / (n * xx - sx * sx))) / 10); clearTimeout(hold); } else toast('Keep tapping the beat', 900); });
 $('tap').addEventListener('pointerup', () => { clearTimeout($('tap')._c); $('tap')._c = setTimeout(commit, 900); });
 $('play').onclick = go;
-$('top').onclick = () => { const L = loopBars(); if (ui.tab === 'beat') goBar(L ? L[0] : 0); jump(L ? barF(L[0]) : 0); };
+$('top').onclick = () => { if (segOn()) { if (ui.tab === 'beat') goBar(Math.floor(ui.seg.a / steps())); jump(segSpan().from); return; } const L = loopBars(); if (ui.tab === 'beat') goBar(L ? L[0] : 0); jump(L ? barF(L[0]) : 0); };
 $('click').onclick = () => { ui.click = !ui.click; drawHead(); };
-$('loop').onclick = () => { const p = S.pats[cur()]; S.loop = S.loop ? null : p.id; commit(); drawHead(); if (S.loop) { E.pass = 1; const L = loopBars(), f = E.on ? fileAt(Math.max(E.T, heard())) : ui.pos; if (f < barF(L[0]) || f >= barF(L[1])) jump(barF(L[0])); } };
+$('loop').onclick = () => { if (segOn()) { segOff(); return; } const p = S.pats[cur()]; S.loop = S.loop ? null : p.id; commit(); drawHead(); if (S.loop) { E.pass = 1; const L = loopBars(), f = E.on ? fileAt(Math.max(E.T, heard())) : ui.pos; if (f < barF(L[0]) || f >= barF(L[1])) jump(barF(L[0])); } };
 $('follow').onclick = () => { if (ui.hold) ui.hold = false; else ui.follow = !ui.follow; drawFollow(); };
 $('sig').innerHTML = Object.keys(SIGS).map(s => `<option>${s}</option>`).join(''); $('sig').onchange = e => { const on = E.on; stop(); setSig(e.target.value); commit(); drawAll(); if (on) play({ at: ui.pos }); };
 $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo); $('save').onclick = () => save(); $('name').onclick = () => { drawFile(); $('d-file').showModal(); };
@@ -2100,7 +2120,7 @@ $('tabs').onclick = e => { if (e.target.dataset.v) tab(e.target.dataset.v); };
 $('pats').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; if (i === cur()) { openSec(i); return; } ui.hold = E.on && !S.loop ? true : ui.hold; goBar(lay().st[i], true); drawFollow(); if (S.loop) { S.loop = S.pats[i].id; E.pass = 1; commit(); drawHead(); jump(barF(lay().st[i])); } };
 $('newsec').onclick = $('endadd').onclick = openNew; $('mapb').onclick = () => openMap();
 $('grid').onclick = e => {
-  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (b.id === 'starts' || b.id === 'startgo') { openStarts(); return; } if (d.slot !== undefined) { openPick('rack', +d.slot); return; } if (d.box) { openVoice(d.box); return; } if (b.id === 'say') { ui.say = !ui.say; try { localStorage.setItem('drums-say', +ui.say); } catch (x) {} drawGrid(); return; } if (b.classList.contains('lab')) { audition(d.id); return; } if (d.s) { openSec(+d.s); return; } if (d.r) { S.loop && patAt(+d.r) !== S.pats.findIndex(p => p.id === S.loop) && (S.loop = null, commit(), drawHead()); jump(+d.r ? barF(+d.r) : 0, true); return; } if (!d.c) return;
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (b.id === 'starts' || b.id === 'startgo') { openStarts(); return; } if (d.slot !== undefined) { openPick('rack', +d.slot); return; } if (d.box) { openVoice(d.box); return; } if (b.id === 'say') { ui.say = !ui.say; try { localStorage.setItem('drums-say', +ui.say); } catch (x) {} drawGrid(); return; } if (b.classList.contains('lab')) { audition(d.id); if (mine.side) nameTag(b, d.id); return; } if (d.s) { openSec(+d.s); return; } if (d.r && segOn()) { const q = segSpan(), f = +d.r ? barF(+d.r) : 0; jump(f < q.from && barF(+d.r + 1) > q.from ? q.from : f, true); return; } if (d.r) { S.loop && patAt(+d.r) !== S.pats.findIndex(p => p.id === S.loop) && (S.loop = null, commit(), drawHead()); jump(+d.r ? barF(+d.r) : 0, true); return; } if (!d.c) return;
   const i = +b.closest('.bar').dataset.b, id = b.closest('.rw').dataset.id, c = +d.c, [si, pb] = lay().at[i], [sl, off] = spotOf(c), k = pb * BAR + sl, P = S.pats[si], H = P.hits[id] || (P.hits[id] = {}), p = ui.pitch[id] || 0, h = H[k], lines = h && (h[2] | 0) === off ? [] : between(H, pb * BAR, c);
   if (lines.length) { for (const [x] of lines) delete H[x]; if (!Object.keys(H).length) delete P.hits[id]; if (!ui.cleared) { ui.cleared = true; toast('Cleared. Tap again to put a hit here.', 2400); } }
   else if (h && h[0] === brushOf(id) && h[1] === p && (h[2] | 0) === off) { delete H[k]; if (!Object.keys(H).length) delete P.hits[id]; } else { H[k] = editCell(h, brushOf(id), p, off); if (!E.on) audition(id, brushOf(id), p); } for (const x of [c - 1, c, c + 1]) patch(i, id, x); ui.at = i + (sl + off / 3) / steps(); commit();
@@ -2117,7 +2137,7 @@ function reGrid(f, c = stillAt(), move = true) {
   const b = $('bb'), k = clamp(was / now, .42, 2.4); b.style.transition = 'none'; b.style.transformOrigin = pos * now + 'px 0'; b.style.transform = `scaleX(${k})`; $('grid').classList.add('pz'); b.getBoundingClientRect(); b.style.transition = 'transform .26s cubic-bezier(.2,.8,.3,1)'; b.style.transform = 'scaleX(1)'; clearTimeout(ui.zt); ui.zt = setTimeout(calmDown, 280);
 }
 function calmDown() { const b = $('bb'); b.style.transition = b.style.transform = ''; $('grid').classList.remove('pz'); }
-const wide = z => steps() * 3 / (z * (ui.tri ? 2 : 3)) * CW[z], sizes = () => [8, 4, 2, 1].filter(z => !ui.tri || z > 1 && (z < 8 || fits(8)));
+const wide = z => steps() * 3 / (z * (ui.tri ? 2 : 3)) * cwOf(z), sizes = () => [8, 4, 2, 1].filter(z => !ui.tri || z > 1 && (z < 8 || fits(8)));
 // Pinch: the columns follow your fingers, and swap to the next size when they get close to it.
 let pz = null; const two = e => { const [a, b] = e.touches, r = $('gs').getBoundingClientRect(); return [Math.max(24, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)), Math.max(0, (a.clientX + b.clientX) / 2 - r.left - GW)]; };
 function spread(w, c) {                                       // w: how wide a bar should look now, c: where the fingers are
@@ -2152,7 +2172,7 @@ $('fx').onclick = e => {
 function drawRec() {
   const on = catching(); $('rec').setAttribute('aria-pressed', on); $('rec').textContent = on ? 'Stop recording' : 'Record…'; $('arm').className = 'ic' + (on ? ' rec' : ui.arm ? ' on' : ''); $('arm').setAttribute('aria-pressed', on || !!ui.arm); $('arm').setAttribute('aria-label', on ? 'Stop recording' : ui.arm ? 'Armed. Tap to disarm' : 'Arm recording'); $('pplay').classList.toggle('arm', !!ui.arm && !on && !E.on); $('recb').setAttribute('aria-pressed', on); $('recb').setAttribute('aria-label', on ? 'Stop recording' : 'Record'); drawWipe();
 }
-function tapsOn() { const f = startAt(); ui.rec = true; padTakeLast = null; ui.took = new Map; ui.base = last; tab('pads'); foldUp(); drawRec(); if (!E.on) play({ at: f, count: ui.cin }); }
+function tapsOn() { segOff(); const f = startAt(); ui.rec = true; padTakeLast = null; ui.took = new Map; ui.base = last; tab('pads'); foldUp(); drawRec(); if (!E.on) play({ at: f, count: ui.cin }); }
 function tapsOff() {
   ui.rec = false; padTakeLast = null; drawRec(); let n = 0; for (const [k, c] of ui.took || []) { const [p, id, q] = k.split('|'), P = S.pats.find(x => x.id === p), h = P && P.hits[id] && P.hits[id][q]; if (h) n += Math.min(c, h[3] ? h[3].length : 1); } if (!n || last === ui.base) return;
   if (!C.id) { const i = undo.lastIndexOf(ui.base); if (i < 0) undo = [ui.base]; else undo.length = i + 1; drawHead(); } toast(n === 1 ? '1 hit recorded.' : n + ' hits recorded.' + (C.id ? '' : ' Undo takes back all of them.'), 3400);
@@ -2420,7 +2440,7 @@ function silence() {                                          // cut off whateve
 }
 function stopAll() {
   hushRolls(); if (HEAR.on) hearStop(); if (R.on || R.wait) recStop(); if (ui.trial) try { ui.trial.stop(); } catch (e) {}
-  const free = FT.on; if (free) freeOff(); if (E.on || ui.rec) stop(); silence(); const L = loopBars(); ui.pos = L ? barF(L[0]) : 0; ui.bar = L ? L[0] : 0; seen = null; mark(); paintPos(); ui.armed = true; drawHead(); drawRec(); drawBack();
+  const free = FT.on; if (free) freeOff(); if (E.on || ui.rec) stop(); silence(); const L = loopBars(); ui.pos = segOn() ? segSpan().from : L ? barF(L[0]) : 0; ui.bar = segOn() ? Math.floor(ui.seg.a / steps()) : L ? L[0] : 0; seen = null; mark(); paintPos(); ui.armed = true; drawHead(); drawRec(); drawBack();
 }
 function resetBoxes() {
   const u = unsavedBoxes(); if (!u || !(u.n || u.moved)) return; const o = u.o, need = new Set; for (const p of [...o.pats, ...o.park]) for (const id in p.hits) need.add(id);
@@ -2432,7 +2452,7 @@ function resetBoxes() {
 }
 $('halt').onclick = stopAll; $('back').onclick = resetBoxes;
 // The small box on each pad, and the rows of buttons above them. Both choices belong to this phone, not to the beat.
-const mine = { box: true, more: false, full: false, wait: 250 }; try { mine.box = localStorage.getItem('drums-box') !== '0'; mine.wait = num(+(localStorage.getItem('drums-wait') || 250), 250, 100, 1000); } catch (e) {}
+const mine = { box: true, more: false, full: false, side: false, in: [0, 0, 0], wait: 250 }; try { mine.box = localStorage.getItem('drums-box') !== '0'; mine.wait = num(+(localStorage.getItem('drums-wait') || 250), 250, 100, 1000); } catch (e) {}
 // Pads takes over the whole screen. The machine's own undo, tempo and loop buttons move into the drop-down while it's up, and go back to the top when it closes.
 function fullPads(on) {
   mine.full = on; document.body.classList.toggle('full', on); const bpm = document.querySelector('.bpm'), one = $('save').parentNode, two = $('play').parentNode;
@@ -2440,7 +2460,7 @@ function fullPads(on) {
   drawHead(); awake();
 }
 function lean() {
-  const on = ui.tab === 'pads'; if (on !== mine.full) fullPads(on); $('pdrop').hidden = !mine.more; $('pad').classList.toggle('nobx', !mine.box);
+  const on = ui.tab === 'pads', flat = wantSide(); if (mine.side && !flat) sideGrid(false); if (on !== mine.full) fullPads(on); if (flat && !mine.side) sideGrid(true); $('pdrop').hidden = !mine.more; $('pad').classList.toggle('nobx', !mine.box);
   $('pmore').setAttribute('aria-expanded', mine.more); $('pmore').setAttribute('aria-label', mine.more ? 'Hide the other buttons' : 'Show the other buttons'); $('boxes').setAttribute('aria-pressed', mine.box); $('boxes').textContent = 'Pad options: ' + (mine.box ? 'on' : 'off'); $('shakeb').setAttribute('aria-pressed', SH.on); $('shakeb').textContent = 'Shake: ' + (SH.on ? 'on' : 'off');
 }
 $('pmore').onclick = () => { mine.more = !mine.more; if (!mine.more) ui.setup = false; drawPads(); drawHead(); };
@@ -2457,6 +2477,77 @@ $('wipep').onclick = () => {
 // Arm it, press play, and your taps are kept. It stays armed, so Stop, Reset and play again gives you another try. Tapped mid-beat, it starts or ends recording right there.
 $('arm').onclick = () => { if (FT.on) { freeOff(); return; } if (ui.rec) { ui.arm = false; tapsEnd(); drawRec(); return; } ui.arm = !ui.arm; if (ui.arm && E.on) tapsOn(); else { drawRec(); if (ui.arm) tip('arm', 'Armed. Press play and your taps are recorded.'); } };
 $('pplay').onclick = () => { if (FT.on) freeOff(); else if (E.on) stop(); else if (ui.arm) tapsOn(); else go(); };
+
+// ---------- the sideways grid: turn the phone on its side and the grid takes the whole screen ----------
+// One slim bar, then nothing but grid. The X gives back the ordinary screen until the phone is turned upright again.
+const SIDE = matchMedia('(max-height: 480px) and (min-width: 560px)'), wantSide = () => ui.tab === 'beat' && SIDE.matches && !ui.sideX;
+function sideGrid(on) {
+  const g = $('gs'), at = g.scrollLeft / bw(), b = $('gbar'), seat = x => b.insertBefore(x, $('gexit')), [t1, t2] = document.querySelectorAll('.tools>.r'); mine.side = on; document.body.classList.toggle('side', on); $('tag').hidden = true;
+  if (on) { for (const id of ['brush', 'zoom', 'tri', 'undo', 'redo']) seat($(id)); }
+  else { t1.append($('brush'), $('tri')); t2.prepend($('zoom')); const s = $('save'); s.parentNode.insertBefore($('undo'), s); s.parentNode.insertBefore($('redo'), s); }
+  drawGrid(); g.scrollLeft = at * bw(); fillBars(); spot(); drawHead(); drawPlay(); if (on) tip('side', 'Tap a name to hear it. Loop plays one stretch round and round.');
+}
+// Rows share out the height, and columns are sized so a whole number of beats fits the screen.
+function sideFit() { if (mine.side) { const c = getComputedStyle($('insets')); mine.in = [c.paddingLeft, c.paddingRight, c.paddingBottom].map(parseFloat); } GW = mine.side ? Math.round(mine.in[0]) + 44 : 128; document.documentElement.style.setProperty('--gw', GW + 'px'); if (!mine.side) { RH = 48; return; } const n = Math.max(1, gridLanes().length), room = $('gs').clientHeight - hd() - mine.in[2]; RH = clamp(Math.floor(room / n), 30, 46); }
+function cwOf(z) { if (!mine.side) return CW[z]; const per = beat() * 3 / (z * (ui.tri ? 2 : 3)), room = Math.max(200, $('gs').clientWidth - GW - mine.in[1]), want = { 8: 40, 4: 31, 2: 27, 1: 24 }[z]; return Math.floor(room / Math.max(1, Math.round(room / (want * per))) / per * 100) / 100; }
+// Two or three letters for each voice, no two alike. The built-in drums have set ones. Anything you named is boiled down from your name for it.
+const CODES = { Kick: 'KIK', Funeral: 'FUN', Snare: 'SN', 'Side stick': 'STK', 'Closed hat': 'CH', 'Open hat': 'OH', 'Pedal hat': 'PH', Crash: 'CR', Ride: 'RD', Maracas: 'MAR', Tambourine: 'TMB', Cowbell: 'COW', 'Wood block': 'BLK', Claps: 'CLP', Snaps: 'SNP', Stomp: 'STM', Spoons: 'SPN', Washboard: 'WSH', Bones: 'BON', Bottle: 'BTL', 'High tom': 'HT', 'Low tom': 'LT', 'Hand drum': 'HND', Udu: 'UDU', Cajon: 'CAJ', Conga: 'CON', 'Frame drum': 'FRM', Bell: 'BEL', Laser: 'LZR' };
+function boil(s) { const L = [...s.toUpperCase()].filter(c => /[\p{L}\p{N}]/u.test(c)), k = L.filter((c, i) => c !== L[i - 1] && (!i || !/[AEIOU]/.test(c))); return (L.length < 4 ? L : k.length > 2 ? k : L).slice(0, 3).join(''); }
+function codesFor(list) {
+  const used = new Set; return list.map(l => {
+    const m = /^(.*?)(?: (\d+))?$/.exec(l.name), base = m[1], kind = kindOf(l), first = kind.split(' ')[0].toLowerCase(), w = base.split(/[\s-]+/).filter(Boolean), own = w.length > 1 && w[0].toLowerCase() === first && !l.own ? w.slice(1) : w, no = m[2] && m[2] !== '1' ? m[2].slice(-1) : '';
+    let c = !l.own && CODES[base] || (own.length > 1 ? own.map(x => [...x][0]).join('').toUpperCase().slice(0, 3) : boil(own[0] || base)) || 'V'; const whole = c; if (no) c = c.slice(0, 2) + no;
+    if (used.has(c)) { const A = [...base.toUpperCase()].filter(x => /[\p{L}\p{N}]/u.test(x)), tries = [no && whole[2] && whole[0] + whole[2] + no, boil(base), A.slice(0, 3).join(''), ...A.slice(2).map(x => (A[0] || '') + (A[1] || '') + x), ...Array.from({ length: 98 }, (_, i) => c.slice(0, i < 8 ? 2 : 1) + (i + 2))]; c = tries.find(x => x && !used.has(x)) || c; } used.add(c); return c;
+  });
+}
+function nameTag(b, id) { const t = $('tag'), r = b.getBoundingClientRect(), o = $('p-beat').getBoundingClientRect(), l = lane(id); t.innerHTML = `<b>${esc(l.name)}</b><button class="bx" data-box="${id}" aria-label="Options for ${l.nm}">${BOX}</button>`; t.style.left = GW + 5 + 'px'; t.style.top = clamp(r.top - o.top + (r.height - 42) / 2, 0, o.height - 46) + 'px'; t.hidden = false; clearTimeout(ui.tagT); ui.tagT = setTimeout(() => { t.hidden = true; }, 3400); }
+$('tag').onclick = e => { const b = e.target.closest('[data-box]'); if (b) { $('tag').hidden = true; openVoice(b.dataset.box); } };
+$('gexit').onclick = () => { ui.sideX = true; lean(); }; $('sideb').onclick = () => { ui.sideX = false; lean(); };
+// Wipe the squares between Start and Stop, in this section, or everywhere. Or take the pads off their screen.
+const inStretch = f => { const a = ui.seg.a, b = Math.min(ui.seg.b, segEnd()), N = steps(); let n = 0; S.pats.forEach((p, i) => { const st = lay().st[i]; for (const id in p.hits) for (const k in p.hits[id]) { const at = (st + Math.floor(k / BAR)) * N + k % BAR + (p.hits[id][k][2] | 0) / 3; if (at >= a - 1e-6 && at < b - 1e-6) { n++; if (f) f(p, id, k); } } }); return n; };
+function openClear() {
+  const i = cur(), big = (k, t, s, n) => `<button class="tall" data-c="${k}" ${n ? '' : 'disabled'}>${t}<small>${s}</small></button>`, all = S.pats.reduce((a, p) => a + count(p), 0), sq = n => n ? `${n} ${n === 1 ? 'square' : 'squares'}.` : 'Nothing in it yet.', seg = segOn() ? inStretch() : 0;
+  $('clearb').innerHTML = `<div class="r"><h2 class="x">Clear</h2><button data-c="no">Cancel</button></div><div class="opts">${segOn() ? big('seg', 'Clear between Start and Stop', `${segName()}. ${sq(seg)}`, seg) : ''}${S.pats.length > 1 ? big('sec', `Clear section ${lab(i)}`, sq(count(S.pats[i])), count(S.pats[i])) : ''}${big('all', 'Clear the whole grid', sq(all), all)}${big('pads', 'Clear all pads', padsUp() ? 'Empties the Pads screen. The voices stay here.' : 'The Pads screen is empty already.', padsUp())}</div><p>Your sounds, dials and tempo stay. Undo brings back whatever you clear.</p>`; $('d-clear').showModal(); $('d-clear').scrollTop = 0;
+}
+$('clearb').onclick = e => {
+  const b = e.target.closest('button'), k = b && b.dataset.c; if (!k) return; const i = cur(); $('d-clear').close(); if (k === 'no') return; if (k === 'pads') { $('wipep').dataset.sure = 1; $('wipep').click(); return; }
+  if (k === 'seg' && segOn()) { inStretch((p, id, key) => { delete p.hits[id][key]; }); for (const p of S.pats) for (const id in p.hits) if (!Object.keys(p.hits[id]).length) delete p.hits[id]; } if (k === 'sec') S.pats[i].hits = {}; if (k === 'all') for (const p of S.pats) p.hits = {};
+  commit(); drawPats(); drawGrid(); drawPads(); toast(`${k === 'seg' ? 'That stretch is' : k === 'sec' ? `Section ${lab(i)} is` : 'The grid is'} clear. Undo brings it back.`, 3200);
+};
+$('gclear').onclick = openClear;
+$('gplay').onclick = () => go(); $('gmap').onclick = () => openMap(); $('gwav').onclick = () => openFin('loop');
+SIDE.addEventListener('change', () => { if (!SIDE.matches) ui.sideX = false; lean(); });
+
+// ---------- Start and Stop: one stretch of the song, round and round ----------
+// Both ends are kept in steps from the top of the song. They're how you're listening, not part of the beat, so they aren't saved or undone.
+const segEnd = () => nbars() * steps();
+function segOn() { const q = ui.seg; return !!q && q.on && q.id === S.id && q.sig === S.sig && q.a < segEnd() - 1 && !ui.rec; }
+function posF(p) { const N = steps(), b = Math.floor(p / N + 1e-9), s = p - b * N; if (s < 1e-6) return barF(b); const t = barF(b), k = Math.round(s); return t + (barF(b + 1) - t) * (Math.abs(s - k) < 1e-6 ? warp(k) : s) / N; }
+function segSpan() { const q = ui.seg, a = posF(q.a), lead = clamp(a, 0, .012); return { from: Math.max(0, a - lead), to: posF(Math.min(q.b, segEnd())) - lead, lead }; }   // both ends sit a hair early, so a hit you played just ahead of the first beat is in and one ahead of the next is out
+function segName(long) { const q = ui.seg, N = steps(), B = beat(), z = Math.min(q.b, segEnd()), a1 = q.a / N, b1 = z / N, whole = Math.abs(a1 - Math.round(a1)) + Math.abs(b1 - Math.round(b1)) < 1e-6, pt = p => { const b = Math.floor(p / N + 1e-9), s = p - b * N, k = Math.floor(s / B + 1e-9); return (long ? `bar ${b + 1}, beat ${k + 1}` : `${b + 1}.${k + 1}`) + (Math.abs(s - k * B) > 1e-6 ? long ? ' and a bit' : '+' : ''); }; return whole ? b1 - a1 < 1.5 ? `${long ? 'bar' : 'Bar'} ${Math.round(a1) + 1}` : `${long ? 'bars' : 'Bars'} ${Math.round(a1) + 1}${long ? ' to ' : '–'}${Math.round(b1)}` : pt(q.a) + (long ? ' to ' : ' – ') + pt(z); }
+function segOff(say) { if (!ui.seg || !ui.seg.on) return; ui.seg.on = false; drawSeg(); drawHead(); if (say) toast('The loop is off.'); }
+function segFree(f) { if (!segOn()) return; const q = segSpan(); if (f < q.from - .05 || f >= q.to) segOff(true); }       // playing from somewhere outside it means you're done with it
+function segStart() {                                          // turn it on: the last one if it's on screen, or else the whole bars you can see
+  const w = bw(), x = $('gs').scrollLeft, v = view() - (mine.side ? mine.in[1] : 0), N = steps(), q = ui.seg, near = q && q.id === S.id && q.sig === S.sig && q.a < segEnd() - 1 && q.b / N * w > x + 20 && q.a / N * w < x + v - 20;
+  if (near) q.on = true; else { let a = Math.max(0, Math.ceil((x - 4) / w)), b = Math.floor((x + v + 4) / w); if (b <= a) { a = Math.floor((x + 20) / w); b = a + 1; } b = Math.min(b, nbars()); a = Math.min(a, b - 1); ui.seg = { on: true, id: S.id, sig: S.sig, a: a * N, b: b * N }; }
+  if (S.loop) { S.loop = null; commit(); } E.pass = 1; drawSeg(); drawHead(); if (E.on) { const p = segSpan(); if (ui.pos < p.from || ui.pos >= p.to) jump(p.from); } tip('seg', 'Drag Start and Stop to where you want them. Play goes round between them.');
+}
+const segBar = () => segOn() && ui.seg.a / steps() % 1 < .12 ? Math.floor(ui.seg.a / steps()) : -1;   // the bar whose name the Start tab would cover
+function drawSeg() { const e = $('seg'), on = segOn(), n = segBar(); for (const [k, el] of shown) el.classList.toggle('ls', k === n * 8); e.hidden = !on; $('gloop').setAttribute('aria-pressed', on); $('gloop').lastChild.textContent = on ? segName() : 'Loop'; $('gloop').setAttribute('aria-label', on ? `Looping ${segName(1)}. Tap to stop looping` : 'Loop a stretch'); $('gwav').hidden = !on; $('gmap').hidden = on; if (!on) return; const q = ui.seg, k = bw() / steps(), b = Math.min(q.b, segEnd()); e.style.left = GW + q.a * k + 'px'; e.style.width = (b - q.a) * k + 'px'; for (const h of e.querySelectorAll('button')) h.setAttribute('aria-label', (h.dataset.end === 'a' ? 'Start' : 'Stop') + ', ' + segName(1) + '. Arrow keys move it'); }
+function segMove(end, p) {                                     // land on the nearest column line, and keep at least two columns and a fifth of a second between them
+  const q = ui.seg, c = Z3() / 3, gap = Math.ceil(Math.max(2 * c, .2 * steps() / (barDur() / speed())) / c) * c, N = steps(), v = Math.round(p / c) * c; if (end === 'a') q.a = clamp(v, 0, Math.max(0, Math.min(q.b, segEnd()) - gap)); else q.b = clamp(v, q.a + gap, segEnd()); drawSeg();
+}
+// Following the play line: if the whole loop fits on the screen, keep it there and don't slide.
+function segStill() { if (!segOn()) return null; const q = ui.seg, k = bw() / steps(), a = q.a * k, b = Math.min(q.b, segEnd()) * k, v = view() - (mine.side ? mine.in[1] : 0), x = $('gs').scrollLeft; return b - a > v + 2 ? null : a >= x - 1 && b <= x + v + 1 ? x : Math.max(0, a - (v - b + a) / 2); }
+$('gloop').onclick = () => segOn() ? segOff() : segStart();
+for (const h of $('seg').querySelectorAll('button')) {
+  let x = 0, off = 0, raf = 0, on = false; const end = h.dataset.end, put = () => segMove(end, (x - off - $('gs').getBoundingClientRect().left - GW + $('gs').scrollLeft) / bw() * steps());
+  const creep = () => { if (!on) return; raf = requestAnimationFrame(creep); const r = $('gs').getBoundingClientRect(), L = r.left + GW + 26, R = r.right - (mine.side ? mine.in[1] : 0) - 26, d = x < L ? x - L : x > R ? x - R : 0; if (d) { $('gs').scrollLeft += clamp(d / 4, -14, 14); put(); } };   // held near the edge, the grid slides along under it
+  const done = () => { if (!on) return; on = false; cancelAnimationFrame(raf); h.classList.remove('up'); if (E.on) { const q = segSpan(); if (end === 'a' || ui.pos >= q.to) jump(q.from, true); else E.pass = 1; } };
+  h.addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); try { h.setPointerCapture(e.pointerId); } catch (_) {} on = true; x = e.clientX; const q = ui.seg, r = $('gs').getBoundingClientRect(); off = x - (r.left + GW - $('gs').scrollLeft + (end === 'a' ? q.a : Math.min(q.b, segEnd())) / steps() * bw()); h.classList.add('up'); if (E.on) { ui.hold = true; drawFollow(); } raf = requestAnimationFrame(creep); });
+  h.addEventListener('pointermove', e => { if (on) { x = e.clientX; put(); } }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) h.addEventListener(k, done);
+  h.addEventListener('keydown', e => { const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0; if (!d) return; e.preventDefault(); const c = Z3() / 3; segMove(end, (end === 'a' ? ui.seg.a : Math.min(ui.seg.b, segEnd())) + d * c); });
+}
 
 // ---------- Shake to play ----------
 // The motion sensor reports about 60 times a second how hard the phone is being pushed, and which way. Adding those pushes up gives its speed.
@@ -2556,7 +2647,7 @@ $('song').addEventListener('click', e => {
 });
 document.querySelectorAll('dialog').forEach(d => d.addEventListener('click', e => { if (e.target === d) d.close(); }));
 document.addEventListener('keydown', e => { if (e.key === ' ' && !/INPUT|SELECT|TEXTAREA/.test(e.target.tagName) && !document.querySelector('dialog[open]')) { e.preventDefault(); go(); } if ((e.metaKey || e.ctrlKey) && e.key === 'z') { e.preventDefault(); if (e.shiftKey) step(redo, undo); else step(undo, redo); } });
-const rw = new ResizeObserver(() => { if (ui.tab === 'beat' && ui.gw !== $('gs').clientWidth) { ui.gw = $('gs').clientWidth; drawGrid(); } if ($('d-map').open) drawMap(); }); rw.observe($('gs')); rw.observe($('song')); rw.observe($('mapv'));
+const rw = new ResizeObserver(() => { if (ui.tab === 'beat' && (ui.gw !== $('gs').clientWidth || mine.side && ui.gh !== $('gs').clientHeight)) { const at = $('gs').scrollLeft / bw(), was = mine.side; ui.gw = $('gs').clientWidth; ui.gh = $('gs').clientHeight; drawGrid(); if (was && at > 0) { $('gs').scrollLeft = ui.bar * bw(); fillBars(); } } if ($('d-map').open) drawMap(); }); rw.observe($('gs')); rw.observe($('song')); rw.observe($('mapv'));
 
 // ---------- being an app: Home Screen, new versions, passing it on ----------
 const iOS = /iP(hone|ad|od)/.test(navigator.userAgent) || (/Macintosh/.test(navigator.userAgent) && navigator.maxTouchPoints > 1), inApp = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
