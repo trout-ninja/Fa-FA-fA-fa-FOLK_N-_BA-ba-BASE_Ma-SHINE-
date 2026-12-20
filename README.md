@@ -19,9 +19,13 @@ Every file sits in the main folder, and they work as a set. To update, upload al
 
 Headings are set in Bitter, copyright 2011 The Bitter Project Authors, under the SIL Open Font License 1.1 (https://openfontlicense.org). The udu follows measurements of a real one published by the physics department at Brigham Young University.
 
-The real recordings in porch.wav were all released under CC0 1.0, which asks for no credit. Here it is anyway, with thanks:
+The real recordings in porch.wav were all released under CC0 1.0, which asks for no credit. Here it is anyway, with thanks. The drums were mixed, equalised and compressed for this app.
 
-- **Snares (Real fat, Real crack, Real old wood, Real giant):** Karoryfer Samples, from Frankensnare (https://github.com/sfzinstruments/karoryfer.frankensnare). Their microphones were mixed, equalised and compressed for this app.
+- **Snares (Real fat, Real crack, Real old wood, Real giant):** Karoryfer Samples, from Frankensnare (https://github.com/sfzinstruments/karoryfer.frankensnare).
+- **Real thump kick, Real floor tom, Real rusty hats:** Karoryfer Samples, from Big Rusty Drums (https://github.com/sfzinstruments/karoryfer.big-rusty-drums).
+- **Real marching kick, and the low end of Real thump:** Karoryfer Samples, from Swirly Drums (https://github.com/sfzinstruments/karoryfer.swirly-drums).
+- **Real round toms, Real crash, Real ride, Real shake:** Versilian Studios and Virtuosity Musical Instruments, from Virtuosity Drums, played by Austin McMahon (https://github.com/sfzinstruments/virtuosity_drums).
+- **Funeral drums, timpani, the other tambourines, tubular bell and gongs:** Versilian Studios, from the Versilian Community Sample Library (https://github.com/sgossner/VCSL).
 - **Spoons:** Versilian Studios, from VSCO 2 Community Edition (https://github.com/sgossner/VSCO-2-CE).
 - **Cork pops, glass and clay bottles:** Jan Schupke, from the Fantasy Accessory SFX Library (https://opengameart.org/content/fantasy-accessory-sfx-library).
 - **Blown bottle:** Terry93D, "Blown Bottle Two" (https://freesound.org/s/349867/).
