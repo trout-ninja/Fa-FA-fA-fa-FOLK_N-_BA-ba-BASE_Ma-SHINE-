@@ -26,6 +26,8 @@ The real recordings in porch.wav were all released under CC0 1.0, which asks for
 - **Real marching kick, and the low end of Real thump:** Karoryfer Samples, from Swirly Drums (https://github.com/sfzinstruments/karoryfer.swirly-drums).
 - **Real round toms, Real crash, Real ride, Real shake:** Versilian Studios and Virtuosity Musical Instruments, from Virtuosity Drums, played by Austin McMahon (https://github.com/sfzinstruments/virtuosity_drums).
 - **Funeral drums, timpani, the other tambourines, tubular bell and gongs:** Versilian Studios, from the Versilian Community Sample Library (https://github.com/sgossner/VCSL).
+- **Side sticks:** Real knock is from Virtuosity Drums, and Real rimshot and Real cannon are from Big Rusty Drums, both credited above.
+- **Washboard:** not a recording of a washboard. It's put together from the spoons below and from metal and tin hits in CC0 Public Domain Sounds (https://github.com/lavenderdotpet/CC0-Public-Domain-Sounds).
 - **Spoons:** Versilian Studios, from VSCO 2 Community Edition (https://github.com/sgossner/VSCO-2-CE).
 - **Cork pops, glass and clay bottles:** Jan Schupke, from the Fantasy Accessory SFX Library (https://opengameart.org/content/fantasy-accessory-sfx-library).
 - **Blown bottle:** Terry93D, "Blown Bottle Two" (https://freesound.org/s/349867/).
