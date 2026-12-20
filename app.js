@@ -108,7 +108,7 @@ const TOUCHED = { tap: 0, tapn: 0, hold: -1 }, SPEEDS = [[24, '1/8'], [16, '1/8 
 const swell = v => .3 * v * v, slower = v => Math.pow(8, v);   // seconds, and how many times longer
 const newTracks = (list = BASE) => Object.fromEntries(list.map(l => [l.id, { v: l.def || 0, vol: l.vol, pan: l.pan, verb: l.verb, tune: 0, dec: 1, tone: 0, mute: 0, solo: 0, bus: '', ins: [], ...SHAPE, ...TOUCHED }]));
 function fresh() {
-  const s = { v: 3, id: uid(), name: 'Untitled beat', bpm: 137, sig: '3/4', swing: 50, swon: 4, human: .2, rollFeel: .6, padSnap: 0, speed: 1, share: null, loop: null, rep: { beat: 0, song: 1 }, pats: [newPat()], park: [], own: {}, dups: {}, names: {}, rack: blank(), pads: blank(), padCols: 2, roll: 12, zones: 1, tracks: newTracks(), buses: { a: cleanBus(), b: cleanBus() }, fx: { type: 'hall', size: .45, amt: .8, drive: .1, glue: .35, drums: 1, master: .85, ins: [] }, song: null, home: null };
+  const s = { v: 3, id: uid(), name: 'Untitled beat', bpm: 137, sig: '3/4', swing: 50, swon: 4, human: .2, rollFeel: .6, padSnap: 0, speed: 1, share: null, loop: null, rep: { beat: 0, song: 1 }, pats: [newPat()], park: [], own: {}, dups: {}, names: {}, rack: blank(), pads: blank(), padCols: 2, roll: 12, zones: 1, tracks: newTracks(), buses: { a: cleanBus(), b: cleanBus() }, fx: { type: 'hall', size: .45, amt: .8, drive: .1, glue: .35, drums: 1, master: .85, ins: [] }, song: null, home: null, duck: null };
   return s;
 }
 const mk = (lv, p, o) => o ? [lv, p, o] : [lv, p];              // a hit: strength, pitch, thirds past its slot
@@ -171,6 +171,7 @@ function sane(o) {                                            // rebuild state f
   for (const l of [s.rack, s.pads]) while (l.length < SLOTS) l.push('');
   const rp = o.rep || {}; s.rep = { beat: num(rp.beat, 0, 0, 99) | 0, song: num(rp.song, 1, 0, 99) | 0 }; s.share = /^[\w-]{4,40}$/.test(o.share) ? o.share : null;
   const x = o.fx || {}; s.fx = { type: ['room', 'plate', 'spring', 'hall', 'church'].includes(x.type) ? x.type : 'hall', size: num(x.size, .45, 0, 1), amt: num(x.amt, .8, 0, 1.5), drive: num(x.drive, .1, 0, 1), glue: num(x.glue, .35, 0, 1), drums: num(x.drums, 1, 0, 1.5), master: num(x.master, .85, 0, 1.2), ins: FXR.clean(x.ins) };
+  if (isO(o.duck)) s.duck = cleanDuck(o.duck, RB);
   if (isO(o.home)) s.home = { n: num(o.home.n, 0, 0, 11) | 0, m: o.home.m ? 1 : 0, c: Math.round(num(o.home.c, 0, -50, 50)), by: o.home.by ? 1 : 0 };   // the note the song rests on, counted up from C, minor or not, how far off A = 440 it's tuned, and whether it was set by hand
   if (o.song && o.song.key) {
     const m = Array.isArray(o.song.map) ? o.song.map.slice(0, 4000).map(Number) : null;
@@ -234,6 +235,22 @@ function applyVoiceTone(filter, tone, set, id) {              // each instrument
 }
 // Moves a setting over 30 ms so it doesn't click. It's a ramp with an end time, so a voice that has been silent since the change is already there when it's next hit.
 function glide(p, v, c) { if (p.to === v) return; p.to = v; const t = c.currentTime; p.cancelScheduledValues(t); p.setValueAtTime(p.value, t); p.linearRampToValueAtTime(v, t + .03); }
+// ---------- ducking: one sound steps back when another hits ----------
+// A hidden signal jumps from 0 toward 1 when a chosen drum hits, then sinks back. Whatever should dip is turned down by it, so everything dips together, live and in the finished track.
+function cleanDuck(o, ok) { return { on: o.on ? 1 : 0, what: ['song', 'drums', 'both'].includes(o.what) ? o.what : 'song', low: o.low ? 1 : 0, dip: num(o.dip, 8, 1, 24), fall: num(o.fall, 4, 1, 80), rise: num(o.rise, 260, 40, 1500), by: [...new Set((Array.isArray(o.by) ? o.by : []).filter(id => typeof id === 'string' && Object.hasOwn(ok, id)))].slice(0, MAXR) }; }
+const duckOn = () => !!(S.duck && S.duck.on), ducksDrums = () => duckOn() && S.duck.what !== 'song', ducksSong = () => duckOn() && S.duck.what !== 'drums', dipTo = db => Math.pow(10, -db / 20);
+const pushesDuck = id => { const T = S.tracks[id]; return duckOn() && S.duck.by.includes(id) && !T.mute && (!!T.solo || !anySolo()) && !(T.bus && S.buses[T.bus].mute); }, duckBy = lv => lv === 1 ? .5 : 1;   // a drum you can't hear pushes nothing. A soft hit pushes half as hard
+const dipAt = (e, s) => { const p = Math.min(s, e.t + e.hold), v = e.k + (e.v - e.k) * Math.exp(-(p - e.t) / e.a); return s <= p ? v : v * Math.exp(-(s - p) / e.r); };   // how far down it is at time s, if e was the last hit
+function dipStep(p, t, w) { const D = S.duck, e = { t, w, a: D.fall / 4500, hold: D.fall / 1000 + .012, r: D.rise / 3000 }; return dipJoin(p, e); }
+function dipJoin(p, e) { e.v = p ? dipAt(p, e.t) : 0; e.k = Math.max(e.w, e.v, p && e.t < p.t + p.hold ? p.k : 0); return e; }   // a soft hit close behind a hard one never lets go early
+function dipper(c) {
+  const out = c.createConstantSource(), L = []; out.offset.value = 0; out.start();
+  return { out, push(t, w) {
+    let i = L.length; while (i && L[i - 1].t > t) i--; L.splice(i, 0, dipStep(L[i - 1], t, w)); const o = out.offset; o.cancelScheduledValues(t);
+    for (let j = i; j < L.length; j++) { const e = j > i ? dipJoin(L[j - 1], L[j]) : L[j], n = L[j + 1]; o.setTargetAtTime(e.k, e.t, e.a); if (!n || n.t > e.t + e.hold) o.setTargetAtTime(0, e.t + e.hold, e.r); }
+    if (L.length > 400) L.splice(0, 200);
+  } };
+}
 function graph(c) {                                           // same mixer for live sound and for export
   const G = { c, t: {}, v: {}, open: {} }, gain = v => { const g = c.createGain(); g.gain.value = v === undefined ? 1 : v; return g; };
   G.master = gain(); G.lim = c.createDynamicsCompressor(); G.lim.threshold.value = -2; G.lim.knee.value = 0; G.lim.ratio.value = 20; G.lim.attack.value = .002; G.lim.release.value = .12; G.master.connect(G.lim); G.half = gain(.5); G.clip = c.createWaveShaper(); G.clip.curve = SOFT; G.lim.connect(G.half); G.half.connect(G.clip); G.clip.connect(c.destination);
@@ -243,14 +260,18 @@ function graph(c) {                                           // same mixer for 
   G.song = gain(); G.sd = c.createDelay(.1); G.sd.delayTime.value = .006; G.song.connect(G.sd); G.sd.connect(G.master);   // song waits 6 ms so it stays level with the drum bus
   G.clk = gain(.5); G.clk.connect(G.sd);
   G.all = FXR.chain(c); G.bus.connect(G.all.in); G.all.out.connect(G.drive);
+  // Ducking is only wired in once a beat uses it. The recording goes by way of a volume, or a low shelf if just its low end dips.
+  G.ducks = () => { if (G.dip) return; G.dip = dipper(c); G.dS = gain(0); G.dL = gain(0); G.dT = gain(0); G.sg = gain(); G.sl = c.createBiquadFilter(); G.sl.type = 'lowshelf'; G.sl.frequency.value = 220; G.sl.gain.value = 0; for (const g of [G.dS, G.dL, G.dT]) G.dip.out.connect(g); G.dS.connect(G.sg.gain); G.dL.connect(G.sl.gain); G.sg.connect(G.sd); G.sl.connect(G.sd); };
   G.b = {}; for (const k of ['a', 'b']) { const b = G.b[k] = { fx: FXR.chain(c), vol: gain(0), send: gain(0) }; b.fx.out.connect(b.vol); b.vol.connect(G.bus); b.vol.connect(b.send); b.send.connect(G.vin); }
   // one voice: tone, its own effects, volume, pan, then straight to the drums or by way of a bus
   const strip = (l, now) => { const s = S.tracks[l.id], t = G.t[l.id], set = (p, v) => now ? (p.value = v) : glide(p, v, c), any = anySolo(); set(t.vol.gain, s.mute || (any && !s.solo) ? 0 : s.vol * s.vol * 1.25); set(t.send.gain, s.bus && S.buses[s.bus].mute ? 0 : s.verb * s.verb * 1.6); if (t.pan) set(t.pan.pan, s.pan);
+    const dk = ducksDrums() && !S.duck.by.includes(l.id) ? 1 : 0; if (dk && !t.dg) { G.ducks(); t.dg = gain(0); G.dT.connect(t.dg); t.dg.connect(t.dk.gain); } if (t.dg) set(t.dg.gain, dk);
     applyVoiceTone(t.f, s.tone, set, l.id); t.fx.set(s.ins, quarter(), now); const to = s.bus ? G.b[s.bus].fx.in : G.bus; if (t.to !== to) { if (t.to) t.o.disconnect(t.to); t.o.connect(to); t.to = to; } };
-  G.track = id => { if (G.t[id]) return G.t[id]; const t = G.t[id] = { in: gain(1), f: c.createBiquadFilter(), fx: FXR.chain(c), vol: gain(0), send: gain(0) }; t.in.connect(t.f); t.f.connect(t.fx.in); t.fx.out.connect(t.vol); t.o = t.vol; if (c.createStereoPanner) { t.pan = c.createStereoPanner(); t.vol.connect(t.pan); t.o = t.pan; } t.o.connect(t.send); t.send.connect(G.vin); strip(lane(id), true); return t; };
+  G.track = id => { if (G.t[id]) return G.t[id]; const t = G.t[id] = { in: gain(1), f: c.createBiquadFilter(), fx: FXR.chain(c), vol: gain(0), dk: gain(), send: gain(0) }; t.in.connect(t.f); t.f.connect(t.fx.in); t.fx.out.connect(t.vol); t.vol.connect(t.dk); t.o = t.dk; if (c.createStereoPanner) { t.pan = c.createStereoPanner(); t.dk.connect(t.pan); t.o = t.pan; } t.o.connect(t.send); t.send.connect(G.vin); strip(lane(id), true); return t; };
   G.apply = now => {
-    const set = (p, v) => now ? (p.value = v) : glide(p, v, c);
-    for (const id in G.t) if (!lane(id)) { const t = G.t[id]; t.vol.gain.value = 0; t.fx.kill(); try { t.o.disconnect(); } catch (e) {} delete G.t[id]; }   // its voice was deleted
+    const set = (p, v) => now ? (p.value = v) : glide(p, v, c), D = S.duck, via = ducksSong() ? D.low ? 'low' : 'all' : ''; if (duckOn()) G.ducks();
+    if (G.dip) { const d = duckOn() ? D.dip : 0; set(G.dS.gain, dipTo(d) - 1); set(G.dL.gain, -d); set(G.dT.gain, ducksDrums() ? dipTo(d) - 1 : 0); if ((G.via || '') !== via) { G.song.disconnect(); G.song.connect(via === 'low' ? G.sl : via ? G.sg : G.sd); G.via = via; } }
+    for (const id in G.t) if (!lane(id)) { const t = G.t[id]; t.vol.gain.value = 0; t.fx.kill(); try { t.o.disconnect(); if (t.dg) G.dT.disconnect(t.dg); } catch (e) {} delete G.t[id]; }   // its voice was deleted
     for (const l of LANES()) if (G.t[l.id]) strip(l, now);
     for (const k of ['a', 'b']) { const b = S.buses[k]; G.b[k].fx.set(b.ins, quarter(), now); set(G.b[k].vol.gain, b.mute ? 0 : b.vol * b.vol); set(G.b[k].send.gain, b.verb * b.verb * 1.6); } G.all.set(S.fx.ins, quarter(), now);
     const x = S.fx; set(G.vout.gain, x.amt * 1.5); set(G.out.gain, x.drums); set(G.master.gain, x.master); const dk = x.drive.toFixed(2); if (G.dk !== dk) { G.dk = dk; G.drive.curve = curve(x.drive); }
@@ -287,7 +308,7 @@ function strikes(id, t, lv, pitch, loose, now, counters, emit, push = 1) {
 }
 function hit(G, id, t, lv, pitch = 0, loose = 0, push = 1) {
   const c = G.c, now = c === ctx ? c.currentTime : 0;
-  strikes(id, t, lv, pitch, loose, now, null, note => soundStrike(G, id, note), push);
+  if (strikes(id, t, lv, pitch, loose, now, null, note => soundStrike(G, id, note), push) && pushesDuck(id)) { G.ducks(); G.dip.push(Math.max(now, t), duckBy(lv)); }
 }
 function shade(c, q) { if (!q || Math.abs(q.db) < .2) return null; const b = c.createBiquadFilter(); b.type = 'highshelf'; b.frequency.value = q.f; b.gain.value = q.db; return b; }
 function soundStrike(G, id, note) {
@@ -553,7 +574,7 @@ async function adopt(o, given, pend) { F.name = undefined;                      
 const C = { id: null, can: false, lib: null, room: null, user: null, who: [], un: [], raw: null, base: null, pend: null, sent: [], clips: {}, down: false, wait: false, fail: 0, busy: null, made: {} };
 function diff(a, b) { const d = {}; let n = 0; for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) { const x = a[k], y = b[k]; if (isO(x) && (isO(y) || y === undefined)) { const q = diff(x, y || {}); if (q) { d[k] = q; n++; } } else if (JSON.stringify(x) !== JSON.stringify(y)) { d[k] = y === undefined ? 0 : y; n++; } } return n ? d : null; }
 function fold(a, p) { const o = { ...a }; for (const k in p) o[k] = isO(p[k]) ? fold(isO(o[k]) ? o[k] : {}, p[k]) : p[k]; return o; }
-const META = ['name', 'bpm', 'sig', 'swing', 'swon', 'human', 'rollFeel', 'padSnap', 'fx', 'tracks', 'own', 'dups', 'names', 'rack', 'pads', 'padCols', 'roll', 'zones', 'buses'], MINE = ['id', 'share', 'loop', 'rep', 'speed'];   // MINE stays personal: what you loop and how you listen
+const META = ['name', 'bpm', 'sig', 'swing', 'swon', 'human', 'rollFeel', 'padSnap', 'fx', 'tracks', 'own', 'dups', 'names', 'rack', 'pads', 'padCols', 'roll', 'zones', 'buses', 'duck'], MINE = ['id', 'share', 'loop', 'rep', 'speed'];   // MINE stays personal: what you loop and how you listen
 function toTree(s) { const t = { meta: { r: 64, song: s.song || 0, order: s.pats.map(p => p.id) }, secs: {} }; for (const k of META) t.meta[k] = s[k]; for (const [l, on] of [[s.pats, 1], [s.park, 2]]) for (const p of l) t.secs[p.id] = { r: 64, g: p.g, k: p.k, name: p.name, bars: p.bars, on, hits: p.hits }; return JSON.parse(JSON.stringify(t)); }   // on: 1 in the song, 2 set aside, 0 deleted
 function stateOf(t) {
   const o = { ...t.meta }, has = k => t.secs[k] && t.secs[k].on === 1, sec = k => ({ ...(t.secs[k].r === 64 ? t.secs[k] : finer(t.secs[k])), id: k }); for (const k of MINE) o[k] = S[k];
@@ -723,7 +744,7 @@ function checkRendering(signal) {
 }
 const stemRun = track => F.wet && FXR.lag(track.ins) ? RUNUP : 0;
 function prepareStemPerformance() {
-  const lanes = new Map(), counters = Object.create(null), all = [], hands = {};
+  const lanes = new Map(), counters = Object.create(null), all = [], hands = {}, dips = [];
   const rate = ctx.sampleRate, speedRatio = speed();
   let seconds = endF() / speedRatio + 2.5 + (F.wet ? ringOut() : 0);
   const count = nbars();
@@ -735,9 +756,9 @@ function prepareStemPerformance() {
         lanes.set(id, { id, name: l.name, track: { ...S.tracks[id] }, mono: !!l.mono, notes: [] });
       }
       const track = lanes.get(id);
-      const [late, push] = played(note, time / speedRatio, hands), done = strikes(id, Math.max(0, time / speedRatio + late) + Math.random() * S.human * .014,
+      const [late, push] = played(note, time / speedRatio, hands), at = Math.max(0, time / speedRatio + late) + Math.random() * S.human * .014, done = strikes(id, at,
         h[0], h[1], S.human, -stemRun(track.track), counters, note => all.push({ track, note }), push);
-      if (!done) throw Error('Load the saved sound for “' + track.name + '” before exporting.');
+      if (F.wet && pushesDuck(id)) dips.push([at, duckBy(h[0])]); if (!done) throw Error('Load the saved sound for “' + track.name + '” before exporting.');
     }
   }
   if (!all.length) throw Error('Add a drum hit to the song before exporting stems.');
@@ -756,19 +777,20 @@ function prepareStemPerformance() {
     if (notes.length > 14 && notes[notes.length - 15].choke === undefined) notes[notes.length - 15].choke = note.time;   // the same cap on overlapping hits as the mix
     seconds = Math.max(seconds, note.time + note.buffer.duration / note.rate + .05);
   }
-  return { rate, seconds, lanes: rack().map(l => lanes.get(l.id)).filter(Boolean) };
+  return { rate, seconds, dips: F.wet && ducksDrums() ? dips.sort((a, b) => a[0] - b[0]) : [], lanes: rack().map(l => lanes.get(l.id)).filter(Boolean) };
 }
-async function renderStem(lanePlan, frames, rate, signal) {
+async function renderStem(lanePlan, frames, rate, signal, dips = []) {
   const Offline = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   const track = lanePlan.track, run = stemRun(track), cut = Math.round(run * rate);
   const oc = new Offline(2, frames + cut, rate), input = oc.createGain(), filter = oc.createBiquadFilter();
-  const own = FXR.chain(oc), level = oc.createGain(); level.gain.value = track.vol * track.vol * 1.25; own.set(F.wet ? track.ins : [], quarter(), true); own.out.connect(level);
+  const own = FXR.chain(oc), level = oc.createGain(); level.gain.value = track.vol * track.vol * 1.25; own.set(F.wet ? track.ins : [], quarter(), true); own.out.connect(level); let end = level;
+  if (dips.length && !S.duck.by.includes(lanePlan.id)) { const d = dipper(oc), k = oc.createGain(); end = oc.createGain(); k.gain.value = dipTo(S.duck.dip) - 1; d.out.connect(k); k.connect(end.gain); level.connect(end); for (const [t, w] of dips) d.push(run + t, w); }
   input.connect(filter); filter.connect(own.in);
   applyVoiceTone(filter, track.tone, (p, v) => { p.value = v; }, lanePlan.id);
   if (oc.createStereoPanner) {
     const pan = oc.createStereoPanner(); pan.pan.value = track.pan;
-    level.connect(pan); pan.connect(oc.destination);
-  } else level.connect(oc.destination);
+    end.connect(pan); pan.connect(oc.destination);
+  } else end.connect(oc.destination);
   function schedule(note) {
     const src = oc.createBufferSource(), gain = oc.createGain();
     src.buffer = note.buffer; src.playbackRate.value = note.rate; gain.gain.value = note.gain;
@@ -840,7 +862,7 @@ async function makeStems(name, say, signal) {
     say('Rendering ' + label, i / plan.lanes.length);
     await new Promise(r => setTimeout(r, 16));
     checkRendering(signal);
-    const buffer = await renderStem(lanePlan, frames, plan.rate, signal);
+    const buffer = await renderStem(lanePlan, frames, plan.rate, signal, plan.dips);
     say('Writing ' + label, (i + .5) / plan.lanes.length);
     const [blob, info] = await stemWave(buffer, signal);
     files.push([String(i + 1).padStart(2, '0') + ' ' + fname(lanePlan.name) + '.wav', blob, info]);
@@ -866,7 +888,7 @@ function drawFin() {
   ${F.busy ? `<div class="card" role="status"><p id="finp">${esc(F.busy)}</p><div class="bar1"><i id="finbar"></i></div></div>` : o ? `<div class="card"><h3>It’s ready</h3><p style="overflow-wrap:anywhere">${esc(o.name)}, ${len(o.secs)}, ${(o.blob.size / 1048576).toFixed(1)} MB</p>${o.play ? `<audio controls src="${o.play}" id="finau"></audio>` : ''}<button class="go" data-a="save">Save or send it</button></div>` : ''}
   <button class="${o ? '' : 'go'}" data-a="make" ${F.busy ? 'disabled' : ''}>${o ? 'Make it again' : stems ? 'Make the stems' : 'Make the track'}</button>
   <button data-a="more" aria-expanded="${F.more}">${F.more ? 'Fewer choices' : 'Other versions'}</button>
-  ${F.more ? `<div class="card">${song && !stems ? `<h3>What goes in it</h3>${chips('fw', [['mix', 'Recording and drums'], ['drums', 'Just the drums']], F.what)}` : ''}<h3>Kind of file</h3>${chips('fk', [['mp3', 'MP3, plays anywhere'], ['wav', 'WAV, for recording programs'], ['stems', 'Separate drum WAVs']], F.kind)}${F.kind === 'wav' ? '<p>It comes inside a .zip, at full quality. It starts exactly where your recording starts, so it lines up on a track.</p>' : stems ? (rack().some(l => S.tracks[l.id].ins.some(x => x.on)) ? chips('wet', [[0, 'Leave effects off'], [1, 'Print each voice’s own effects']], F.wet) : '') + '<p>Every played voice is included, even when muted. Stems keep each voice’s level, tone and pan. The room, the buses and the drum bus are left for your mix. Each WAV starts at the same zero and keeps its original level in 32-bit float.</p>' : ''}</div>` : ''}`;
+  ${F.more ? `<div class="card">${song && !stems ? `<h3>What goes in it</h3>${chips('fw', [['mix', 'Recording and drums'], ['drums', 'Just the drums']], F.what)}` : ''}<h3>Kind of file</h3>${chips('fk', [['mp3', 'MP3, plays anywhere'], ['wav', 'WAV, for recording programs'], ['stems', 'Separate drum WAVs']], F.kind)}${F.kind === 'wav' ? '<p>It comes inside a .zip, at full quality. It starts exactly where your recording starts, so it lines up on a track.</p>' : stems ? (ducksDrums() || rack().some(l => S.tracks[l.id].ins.some(x => x.on)) ? chips('wet', [[0, `Leave effects${ducksDrums() ? ' and ducking' : ''} off`], [1, `Print each voice’s own effects${ducksDrums() ? ' and ducking' : ''}`]], F.wet) : '') + '<p>Every played voice is included, even when muted. Stems keep each voice’s level, tone and pan. The room, the buses and the drum bus are left for your mix. Each WAV starts at the same zero and keeps its original level in 32-bit float.</p>' + (ducksSong() ? '<p>Your recording isn’t in here, so it won’t be dipping. Ducking shows up in the MP3 and the WAV.</p>' : '') : ''}</div>` : ''}`;
 }
 async function makeFin() {
   if (F.busy) return;
@@ -1009,7 +1031,7 @@ function spot() { const b = clamp(E.on && !E.tap && following() ? barAt(ui.pos) 
 const pct = v => Math.round(v * 100) + '%', NOTE = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
 const noteOf = f => { const m = 69 + 12 * Math.log2(f / 440), n = Math.round(m), c = Math.round((m - n) * 100); return NOTE[(n % 12 + 12) % 12] + (Math.floor(n / 12) - 1) + (Math.abs(c) > 9 ? (c > 0 ? ' +' : ' −') + Math.abs(c) + '¢' : ''); };
 const semi = v => (v > 0 ? '+' : '') + (Math.round(v * 10) / 10) + ' st';
-function fmt(p, v) { if (p === 'rollFeel') return v ? pct(v) : 'Off'; if (p === 'padSnap') return v === 0 ? 'As played' : v === 1 ? 'On grid' : pct(v) + ' on grid'; const k = p.split('.').pop(), id = p.split('.')[1], un = /^(.*\.ins\.\d+)\.(\w+)$/.exec(p); if (un) return FXR.fmt(path(un[1]).t, un[2], v); if (k === 'tune') { const hz = noteHz(id); return semi(v) + (hz ? ' · ' + noteOf(hz * Math.pow(2, (v + S.tracks[id].fine / 100) / 12)) : ''); } if (k === 'fine') return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '¢'; if (k === 'pan') return Math.abs(v) < .02 ? 'Centre' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100); if (k === 'tone') return Math.abs(v) < .02 ? 'Flat' : (v < 0 ? 'Darker ' : 'Brighter ') + Math.round(Math.abs(v) * 100); if (k === 'hard') return Math.abs(v) < .02 ? 'As it comes' : (v < 0 ? 'Softer ' : 'Harder ') + Math.round(Math.abs(v) * 100); if (k === 'grit') return v ? pct(v) : 'Clean'; if (k === 'dec') return v.toFixed(2) + '×'; if (k === 'att') return v ? Math.round(swell(v) * 1000) + ' ms' : 'Instant'; if (k === 'drop') return v ? semi(v) : 'Its own';
+function fmt(p, v) { if (p === 'duck.dip') return '−' + v + ' dB'; if (p.startsWith('duck.')) return v + ' ms'; if (p === 'rollFeel') return v ? pct(v) : 'Off'; if (p === 'padSnap') return v === 0 ? 'As played' : v === 1 ? 'On grid' : pct(v) + ' on grid'; const k = p.split('.').pop(), id = p.split('.')[1], un = /^(.*\.ins\.\d+)\.(\w+)$/.exec(p); if (un) return FXR.fmt(path(un[1]).t, un[2], v); if (k === 'tune') { const hz = noteHz(id); return semi(v) + (hz ? ' · ' + noteOf(hz * Math.pow(2, (v + S.tracks[id].fine / 100) / 12)) : ''); } if (k === 'fine') return (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v) + '¢'; if (k === 'pan') return Math.abs(v) < .02 ? 'Centre' : (v < 0 ? 'L ' : 'R ') + Math.round(Math.abs(v) * 100); if (k === 'tone') return Math.abs(v) < .02 ? 'Flat' : (v < 0 ? 'Darker ' : 'Brighter ') + Math.round(Math.abs(v) * 100); if (k === 'hard') return Math.abs(v) < .02 ? 'As it comes' : (v < 0 ? 'Softer ' : 'Harder ') + Math.round(Math.abs(v) * 100); if (k === 'grit') return v ? pct(v) : 'Clean'; if (k === 'dec') return v.toFixed(2) + '×'; if (k === 'att') return v ? Math.round(swell(v) * 1000) + ' ms' : 'Instant'; if (k === 'drop') return v ? semi(v) : 'Its own';
   if (k === 'pdec') { const l = lane(id), ms = SYN.fallTime(l && !l.own ? l.src || id : '', S.tracks[id].v) * slower(v) * 1000; return Math.round(ms) + ' ms'; } if (k === 'gap') return Math.round(v * 1000) + ' ms ahead'; if (k === 'soft' || k === 'acc') return pct(v) + ' of normal'; if (k === 'swing') return v < 51 ? 'Straight' : Math.round(v) + '%' + (Math.round(v) === 67 ? ' triplet' : ''); if (k === 'speed') return pct(v) + (v === 1 ? '' : ' · ' + bpmText(Math.round(S.bpm * v * 10) / 10) + ' BPM'); return pct(v); }
 const path = p => p.split('.').reduce((o, k) => o[k], S);
 const fill = (v, a, b) => `--f:${((v - a) / (b - a) * 100).toFixed(1)}%`;
@@ -1018,11 +1040,26 @@ const slide = (label, p, a, b, st) => `<div class="sl"><span>${label}</span><out
 const chips = (box, list, on) => `<div class="chips" data-box="${box}">${list.map(([v, n]) => `<button data-v="${v}" aria-pressed="${String(v) === String(on)}">${n}</button>`).join('')}</div>`;
 
 function drawMix() {
-  press($('mixp'), ui.mix); const fx = ui.mix === 'fx' || ui.mix === 'bus', R = { vol: [0, 1.5, .01], verb: [0, 1, .01], pan: [-1, 1, .02] }[ui.mix]; $('mixl').hidden = fx; $('fx').hidden = !fx; const L = rack();
+  press($('mixp'), ui.mix); const fx = ui.mix === 'fx' || ui.mix === 'bus' || ui.mix === 'duck', R = { vol: [0, 1.5, .01], verb: [0, 1, .01], pan: [-1, 1, .02] }[ui.mix]; $('mixl').hidden = fx; $('fx').hidden = !fx; const L = rack();
   if (!fx) $('mixl').innerHTML = L.map(l => { const t = S.tracks[l.id]; return `<div class="mr" data-id="${l.id}"><button data-open="1">${plainName(l, 1)}</button>${range1('tracks.' + l.id + '.' + ui.mix, ...R, l.nm + ' ' + ui.mix)}<button class="m" aria-pressed="${!!t.mute}" aria-label="Mute ${l.nm}">M</button><button class="s" aria-pressed="${!!t.solo}" aria-label="Solo ${l.nm}">S</button></div>`; }).join('') || '<p>No voices yet. Pick some on the Beat tab and they show up here.</p>';
+  else if (ui.mix === 'duck') $('fx').innerHTML = duckHTML();
   else if (ui.mix === 'bus') $('fx').innerHTML = `<p>A bus is a pipe several voices share. Put an effect on it and they all go through the same one.</p>` + ['a', 'b'].map(k => { const b = S.buses[k], K = k.toUpperCase(); return `<div class="card" data-bus="${k}"><div class="r"><h3 class="x">Bus ${K}</h3><button data-bm="${k}" aria-pressed="${!!b.mute}">Mute</button></div>${L.length ? `<div class="chips">${L.map(l => `<button data-to="${l.id}" aria-pressed="${S.tracks[l.id].bus === k}">${l.nm}</button>`).join('')}</div>` : '<p>Pick some voices on the Beat tab first.</p>'}${slide('Volume', `buses.${k}.vol`, 0, 1.5, .01)}${slide('Reverb', `buses.${k}.verb`, 0, 1, .01)}${insHTML(`buses.${k}.ins`)}</div>`; }).join('') + `<div class="card"><h3>All the drums</h3>${insHTML('fx.ins')}</div>`;
   else $('fx').innerHTML = `<div class="card"><h3>Reverb</h3>${chips('rv', [['room', 'Room'], ['plate', 'Plate'], ['spring', 'Spring'], ['hall', 'Hall'], ['church', 'Church']], S.fx.type)}${slide('Amount', 'fx.amt', 0, 1.5, .01)}${slide('Size', 'fx.size', 0, 1, .05)}<p>Each voice’s own send is under Reverb.</p></div><div class="card" style="margin-top:12px"><h3>Drum bus</h3>${slide('Drive', 'fx.drive', 0, 1, .01)}${slide('Compression', 'fx.glue', 0, 1, .01)}${slide('Drums', 'fx.drums', 0, 1.5, .01)}${slide('Everything', 'fx.master', 0, 1.2, .01)}</div><div class="card" style="margin-top:12px"><h3>Feel</h3>${slide('Swing', 'swing', 50, 75, 1)}${chips('sw', [[4, 'Swing the 16ths'], [8, 'Swing the 8ths']], S.swon)}${slide('Looseness', 'human', 0, 1, .01)}</div>`;
 }
+// Three starting points: [how far, how fast it drops, how fast it comes back]. Pump comes back just as the next beat lands.
+const DUCKS = { soft: ['Gentle', () => [4, 10, 180]], firm: ['Firm', () => [8, 4, 260]], pump: ['Pump', () => [16, 2, clamp(Math.round(6000 / (S.bpm * speed())) * 10, 40, 1500)]] }, duckLike = () => Object.keys(DUCKS).find(k => DUCKS[k][1]().every((v, i) => v === [S.duck.dip, S.duck.fall, S.duck.rise][i])) || '';
+function firstPush() { const L = rack(), low = L.filter(l => noteHz(l.id)).sort((a, b) => noteHz(a.id) - noteHz(b.id))[0], l = L.find(x => (x.src || x.id) === 'kick') || low || L[0]; return l ? [l.id] : []; }
+function duckPic() {                                           // two hits a beat apart, and how loud the rest stays between them
+  const B = 60 / (S.bpm * speed()), W = B * 2.3, t1 = B * .15, e1 = dipStep(null, t1, 1), e2 = dipStep(e1, t1 + B, 1), to = dipTo(S.duck.dip), X = t => (t / W * 320).toFixed(1), y = t => (14 + (t < t1 ? 0 : dipAt(t < e2.t ? e1 : e2, t)) * (1 - to) * 78).toFixed(1); let d = ''; for (let i = 0; i <= 320; i++) d += `L${i} ${y(i / 320 * W)}`;
+  return `<svg id="duckp" viewBox="0 0 320 96" role="img" aria-label="The rest drops by ${Math.round((1 - to) * 100)}% at each hit and is ${dipAt(e1, t1 + B) < .06 ? 'back up before the next beat' : 'still coming back when the next beat lands'}"><path d="M0 96${d}L320 96Z" fill="#e0ab4838"/><path d="M${d.slice(1)}" fill="none" stroke="#e0ab48" stroke-width="2.5"/>${[t1, t1 + B].map(t => `<path d="M${X(t)} 2V94" stroke="#f0e2c4" stroke-width="2" stroke-dasharray="3 4"/>`).join('')}</svg>`;
+}
+function duckHTML() {
+  const D = S.duck, L = rack(), on = duckOn(), head = `<div class="card"><div class="r"><h3 class="x">Ducking</h3>${on ? '<button data-dk="on" aria-pressed="true">On</button>' : ''}</div><p>When a drum you pick hits, your recording or the other drums step back for a moment, so the hit comes through.</p>${on ? '' : `<button data-dk="on" class="go" ${L.length ? '' : 'disabled'}>Turn it on</button>${L.length ? '' : '<p>Pick some voices on the Beat tab first.</p>'}`}</div>`;
+  if (!on) return head; const by = D.by.filter(id => S.rack.includes(id)), rest = L.filter(l => !by.includes(l.id)), say = !by.length ? 'Pick at least one drum, or nothing will dip.' : D.what !== 'drums' && !S.song ? `There’s no recording in this beat yet${D.what === 'both' ? ', so only the drums dip' : ', so nothing dips'}.` : D.what === 'drums' && !rest.length ? 'Every drum is picked, so there are none left to dip.' : by.every(id => !pushesDuck(id)) ? 'The drum you picked is muted or kept quiet by a solo, so nothing dips.' : '';
+  return head + `<div class="card"><h3>When this hits</h3><div class="chips">${L.map(l => `<button data-by="${l.id}" aria-pressed="${by.includes(l.id)}">${l.nm}</button>`).join('')}</div><h3>This steps back</h3><div class="seg" data-box="dw">${[['song', 'Recording'], ['drums', 'Other drums'], ['both', 'Both']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${D.what === v}">${n}</button>`).join('')}</div>${D.what !== 'drums' ? `<h3>How much of the recording</h3><div class="seg" data-box="dl"><button data-v="0" aria-pressed="${!D.low}">All of it</button><button data-v="1" aria-pressed="${!!D.low}">Just the low end</button></div>` : ''}${say ? `<p role="status">${say}</p>` : ''}</div>
+  <div class="card"><h3>The dip</h3>${duckPic()}<p>Each dotted line is a hit, one beat apart.</p>${chips('dp', Object.entries(DUCKS).map(([k, [n]]) => [k, n]), duckLike())}${slide('How far', 'duck.dip', 1, 24, 1)}${slide('How fast it drops', 'duck.fall', 1, 80, 1)}${slide('How fast it comes back', 'duck.rise', 40, 1500, 10)}</div>`;
+}
+function duckLive() { const p = $('duckp'); if (!p || !S.duck) return; p.outerHTML = duckPic(); const k = duckLike(); for (const b of document.querySelectorAll('[data-box=dp] button')) b.setAttribute('aria-pressed', b.dataset.v === k); }
 // ---------- effects, wherever they sit: p is the path to the list, like tracks.kick.ins or buses.a.ins ----------
 function insHTML(p) {
   const L = path(p); return `<div class="ins" data-ins="${p}">${L.map((x, i) => { const K = FXR.KINDS[x.t]; return `<div class="unit${x.on ? '' : ' off'}"><div class="r"><h4 class="x">${K.name}</h4>${L.length > 1 ? `<button data-fx="up" data-i="${i}" ${i ? '' : 'disabled'} aria-label="Move ${K.name} earlier">↑</button>` : ''}<button data-fx="on" data-i="${i}" aria-pressed="${!!x.on}">${x.on ? 'On' : 'Off'}</button><button data-fx="x" data-i="${i}" aria-label="Take ${K.name} off">✕</button></div>${x.on ? K.p.map(([k, n, a, b, st]) => slide(n, `${p}.${i}.${k}`, a, b, st)).join('') : ''}</div>`; }).join('')}${L.length < FXR.MAX ? `<button data-fx="add">+ ${L.length ? 'Another effect' : 'Add an effect'}</button>` : ''}</div>`;
@@ -1064,7 +1101,7 @@ function drawSong() {
   else if (!have && pull.on) h += `<div class="card" role="status"><h3>Getting ${esc(song.name)}… <span id="pulln" class="num">${pull.pct}%</span></h3><p>It was saved with this beat. After this it’s kept on this device.</p></div>`;
   else if (!have) h += `<button id="load1">Load ${esc(song.name)}<small>This beat was built on that file, and this device doesn’t have it. Load it and everything lines up again.</small></button><button id="sdrop">Remove the song from this beat</button>`;
   else {
-    h += `<div class="card"><div class="r"><h3 class="x" style="overflow-wrap:anywhere">${esc(song.name)}</h3><button id="load1x">Change</button></div><div class="sl"><span id="stm">0:00.0</span><output>${clock(audio.buf.duration)}</output><input type="range" id="seek" min="0" max="${audio.buf.duration}" step="0.05" value="${ui.pos}" aria-label="Song position"></div><div class="r"><button id="sp" class="x go">${E.on ? 'Pause' : 'Play'}</button><button id="smute" aria-pressed="${!!song.mute}">Mute song</button></div>${slide('Song volume', 'song.vol', 0, 1.5, .01)}</div>`;
+    h += `<div class="card"><div class="r"><h3 class="x" style="overflow-wrap:anywhere">${esc(song.name)}</h3><button id="load1x">Change</button></div><div class="sl"><span id="stm">0:00.0</span><output>${clock(audio.buf.duration)}</output><input type="range" id="seek" min="0" max="${audio.buf.duration}" step="0.05" value="${ui.pos}" aria-label="Song position"></div><div class="r"><button id="sp" class="x go">${E.on ? 'Pause' : 'Play'}</button><button id="smute" aria-pressed="${!!song.mute}">Mute song</button></div>${slide('Song volume', 'song.vol', 0, 1.5, .01)}${ducksSong() && S.duck.by.some(pushesDuck) ? `<p>It steps back when ${esc(named(rack().filter(l => pushesDuck(l.id)))) || 'a drum'} ${S.duck.by.filter(pushesDuck).length > 1 ? 'hit' : 'hits'}. That’s under Mix, then Duck.</p>` : ''}</div>`;
     h += `<div class="card"><h3>Line up the beat</h3>`;
     if (ui.hint === 'busy') h += '<p>Listening for the tempo…</p>'; else if (ui.hint && !song.map) h += `<p>Sounds like about ${ui.hint.bpm} BPM. A guess, so check it with the metronome up top.</p><div class="r"><button data-h="1" class="x">Use ${ui.hint.bpm}</button><button data-h=".5">${bpmText(Math.round(ui.hint.bpm * 5) / 10)}</button><button data-h="2">${bpmText(Math.round(ui.hint.bpm * 20) / 10)}</button></div>`;
     if (song.map) h += `<p>${song.heard ? 'The grid follows the recording, bar by bar,' : 'The grid follows your taps'} over ${song.map.length} bars, averaging ${bpmText(Math.round(S.bpm * 10) / 10)} BPM.</p><div class="r"><button id="retap" class="x">${song.heard ? 'Tap along instead' : 'Tap again'}</button><button id="untap" class="x">Use a steady tempo</button></div>`;
@@ -1336,7 +1373,7 @@ function twin(id, withHits) {
   if (l.own) S.own = { ...S.own, [nid]: { ...S.own[id], n, at: Date.now() } }; else S.dups = { ...S.dups, [nid]: { s: l.src || id, n, at: Date.now() } }; S.tracks[nid] = { ...clone(S.tracks[id]), solo: 0 };
   if (withHits) for (const p of [...S.pats, ...S.park]) if (p.hits[id]) p.hits[nid] = clone(p.hits[id]); under(S.rack, id, nid); under(S.pads, id, nid); ready().apply(); commit(); drawAll(); audition(nid); toast(`${n} is right ${ui.tab === 'pads' ? 'after' : 'under'} ${l.name}.${withHits ? ' It has the same hits.' : ''}`);
 }
-function forgetVoice(id) { const l = lane(id); for (const p of [...S.pats, ...S.park]) delete p.hits[id]; if (l.own) S.own = omit(S.own, id); else if (l.src) S.dups = omit(S.dups, id); else { S.names = omit(S.names, id); S.tracks[id] = newTracks([BY[id]])[id]; } if (l.own || l.src) delete S.tracks[id]; }
+function forgetVoice(id) { const l = lane(id); if (S.duck) S.duck.by = S.duck.by.filter(k => k !== id); for (const p of [...S.pats, ...S.park]) delete p.hits[id]; if (l.own) S.own = omit(S.own, id); else if (l.src) S.dups = omit(S.dups, id); else { S.names = omit(S.names, id); S.tracks[id] = newTracks([BY[id]])[id]; } if (l.own || l.src) delete S.tracks[id]; }
 function dropVoice(id) { const n = lane(id).name, had = used(id); unseat(S.rack, id); unseat(S.pads, id); forgetVoice(id); ready().apply(); commit(); drawAll(); toast(`${n} is gone${had ? ', and so are its hits' : ''}. Undo brings ${had ? 'them' : 'it'} back.`, 3600); }
 const used = id => [...S.pats, ...S.park].some(p => p.hits[id]);
 function openMenu(id, where) {
@@ -2100,12 +2137,13 @@ seg1('zoom', v => reGrid(() => { ui.zoom = +v; })); $('tri').onclick = () => reG
 const REMAKE = ['tune', 'fine', 'hard', 'grit', 'dec', 'att', 'drop', 'pdec', 'part'], TRY = { soft: 1, acc: 3, gap: 4, lead: 4 };
 document.addEventListener('input', e => {
   const i = e.target, p = i.dataset.p; if (i.type !== 'range') return; i.style.setProperty('--f', ((i.value - i.min) / (i.max - i.min) * 100).toFixed(1) + '%'); if (i.id === 'seek') { ui.seeking = true; ui.pos = +i.value; const b = barAt(ui.pos); $('stm').textContent = clock(ui.pos) + (b >= 0 ? ' · bar ' + (b + 1) : ' · before bar 1'); return; } if (!p) return;
-  const ks = p.split('.'), k = ks.pop(); ks.reduce((o, q) => o[q], S)[k] = +i.value; const o = i.parentNode.querySelector('output'); if (o) o.textContent = fmt(p, +i.value); if (k === 'fine') { const q = p.replace(/fine$/, 'tune'), y = $('s-' + q.replace(/\./g, '-')); if (y) y.parentNode.querySelector('output').textContent = fmt(q, path(q)); } if (k !== 'padSnap' && k !== 'rollFeel' && !REMAKE.includes(k) && k !== 'speed' && k !== 'size') ready().apply();
+  const ks = p.split('.'), k = ks.pop(); ks.reduce((o, q) => o[q], S)[k] = +i.value; const o = i.parentNode.querySelector('output'); if (o) o.textContent = fmt(p, +i.value); if (k === 'fine') { const q = p.replace(/fine$/, 'tune'), y = $('s-' + q.replace(/\./g, '-')); if (y) y.parentNode.querySelector('output').textContent = fmt(q, path(q)); } if (k !== 'padSnap' && k !== 'rollFeel' && !REMAKE.includes(k) && k !== 'speed' && k !== 'size') ready().apply(); if (p.startsWith('duck.')) duckLive();
 });
 document.addEventListener('change', e => { const i = e.target; if (i.type !== 'range') return; if (i.id === 'seek') { ui.seeking = false; jump(+i.value); return; } const k = (i.dataset.p || '').split('.').pop(); if (!k) return; if (k === 'speed') retime(); if (k === 'size') ready().apply(); if ((REMAKE.includes(k) || TRY[k] || k === 'tone' || k === 'vol' || k === 'verb') && $('d-voice').open && !(E.on)) audition(ui.lane, TRY[k] || 2); if (REMAKE.includes(k)) { if (E.on) setTimeout(() => voice(ui.lane), 0); drawGrid(); } commit(); if ((k === 'tune' || k === 'fine') && $('fitb') && $('d-voice').open) $('fitb').innerHTML = fitHTML(ui.lane); if ($('d-voice').open && /^tracks\./.test(i.dataset.p) && !$('voice').querySelector('[data-a=putback]')) { const y = $('d-voice').scrollTop; drawVoice(); $('d-voice').scrollTop = y; } });
 $('mixl').onclick = e => { const b = e.target.closest('button'); if (!b) return; const id = b.parentNode.dataset.id, t = S.tracks[id]; if (b.dataset.open) { audition(id); openVoice(id); return; } const k = b.className === 'm' ? 'mute' : 'solo'; t[k] = t[k] ? 0 : 1; b.setAttribute('aria-pressed', !!t[k]); ready().apply(); commit(); drawGrid(); drawPads(); };
 $('fx').onclick = e => {
-  const b = e.target.closest('button'); if (!b || b.dataset.fx) return; const d = b.dataset; if (d.bm) S.buses[d.bm].mute = S.buses[d.bm].mute ? 0 : 1; else if (d.to) { const t = S.tracks[d.to], k = b.closest('[data-bus]').dataset.bus; t.bus = t.bus === k ? '' : k; } else if (b.parentNode.dataset.box === 'rv') S.fx.type = d.v; else if (b.parentNode.dataset.box === 'sw') S.swon = +d.v; else return;
+  const b = e.target.closest('button'); if (!b || b.dataset.fx) return; const d = b.dataset; if (d.bm) S.buses[d.bm].mute = S.buses[d.bm].mute ? 0 : 1; else if (d.to) { const t = S.tracks[d.to], k = b.closest('[data-bus]').dataset.bus; t.bus = t.bus === k ? '' : k; } else if (d.dk) { if (!S.duck) S.duck = cleanDuck({ what: S.song ? 'song' : 'drums' }, {}); S.duck.on = S.duck.on ? 0 : 1; if (S.duck.on && !S.duck.by.some(id => S.rack.includes(id))) S.duck.by = firstPush(); } else if (d.by) { const q = S.duck.by; S.duck.by = q.includes(d.by) ? q.filter(id => id !== d.by) : [...q, d.by]; } else if (b.parentNode.dataset.box === 'dw') S.duck.what = d.v; else if (b.parentNode.dataset.box === 'dl') S.duck.low = +d.v; else if (b.parentNode.dataset.box === 'dp') [S.duck.dip, S.duck.fall, S.duck.rise] = DUCKS[d.v][1]();
+  else if (b.parentNode.dataset.box === 'rv') S.fx.type = d.v; else if (b.parentNode.dataset.box === 'sw') S.swon = +d.v; else return;
   ready().apply(); commit(); drawMix();
 };
 

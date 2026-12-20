@@ -225,7 +225,7 @@ header #recb[aria-pressed=true]{background:radial-gradient(circle at 40% 32%,#ff
 /* a voice's options, folded away until you want them */
 details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;align-items:center;gap:10px;min-height:52px;padding:0 14px;cursor:pointer;list-style:none;-webkit-user-select:none;user-select:none}details.card>summary::-webkit-details-marker{display:none}details.card>summary::before{content:"";width:9px;height:9px;border:solid var(--acc);border-width:0 2.5px 2.5px 0;transform:rotate(-45deg);margin-right:2px;flex:none}details.card[open]>summary::before{transform:rotate(45deg)}details.card>summary span{margin-left:auto;color:var(--mut);font-size:15px;text-align:right}details.card>:not(summary){margin:0 14px 12px}details.card>summary:focus-visible{outline:3px solid var(--sky);outline-offset:1px}
 .sls{display:grid;gap:8px}.ins{display:grid;gap:10px}.unit{border:1px solid #7a5832;border-radius:9px;padding:8px 10px;background:#1b110bb3;display:grid;gap:4px}.unit.off{opacity:.65}.unit h4{font:700 19px/1.1 Bitter,Rockwell,Georgia,serif;margin:0}.unit .r{flex-wrap:nowrap}.unit button{padding:0 11px}
-#fx .card+.card{margin-top:0!important}#fx{display:grid;gap:12px}#mixp button{padding:0 4px}
+#fx .card+.card{margin-top:0!important}#fx{display:grid;gap:12px}#mixp button{padding:0 3px;flex:1 1 auto}
 /* pads: a head with a loud middle, and its options box in the corner */
 #pad .pd{position:relative;display:flex;min-height:0}#pad .pd>[data-id]{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;font-size:21px;line-height:1.05;padding:4px 6px;background:radial-gradient(ellipse 42% 42% at 50% 50%,#ffe3ab3d 0 55%,#ffe3ab1f 92%,transparent),url(grain.webp) 0 0/300px,linear-gradient(#74502d,#553819)}#pad .pd>[data-id] small{font:500 15px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif;color:#ead6ae}#pad .pd>[data-id].lit{background:linear-gradient(#ffdc8c,#d89f3f)}#pad .pd>[data-id].lit small{color:#4b321b}
 #pad .bx{position:absolute;top:5px;right:5px;margin:0;width:36px;height:34px;min-height:0;background:#21130ae6;border:1px solid #8a6538;font-size:0}#pad .slot{width:auto;height:auto;margin:0;flex-direction:column;justify-content:center;gap:4px;background:#1b110b99;border:2px dashed #a5773f;box-shadow:none;font-size:17px}#pad .slot b{font-size:32px}#pad .slot.add{border-style:solid;border-color:#6b4a2c}
@@ -259,6 +259,7 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 .hits{display:grid;gap:5px}.hits>span{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}.hits .seg button,details .seg [data-mk]{padding:0 4px}details .seg{margin:0 14px 12px}details .sls{margin:0 14px 12px}
 @media(max-height:480px) and (min-width:560px){#pbar button{min-height:40px}}
 #partsv{width:100%;height:84px;display:block;border-radius:8px;background:#0004;touch-action:manipulation}.prt li{flex-wrap:wrap;padding-left:8px}.prt li>i{width:12px;align-self:stretch;min-height:44px;border-radius:5px;background:var(--c);flex:none}.prt li.on{box-shadow:0 0 0 2px var(--hoop)}.prt li>button{flex:none;padding:0 10px}.prt li>div:not(.ed){flex:1 1 96px;min-width:0}.prt .ed{flex:1 0 100%;display:grid;gap:10px;padding:6px 4px 6px 0}.prt .ed button,#partfix button{padding:0 8px}#partfix .in{display:grid;gap:10px;padding:0 14px 14px}#partfix .seg{margin:0}#parts .foot{position:sticky;bottom:0;margin:0 -14px -14px;padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;background:linear-gradient(#24160c00,#24160c 14px)}#parts .foot p{margin:0}#partsb{width:100%}
+#duckp{width:100%;height:auto;display:block;border-radius:8px;background:#0004}#fx .card>.chips+h3,#fx .card>.seg+h3{margin-top:6px}#fx .seg button{padding:0 6px}
 </style>
 </head>
 <body>
@@ -300,7 +301,7 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
     <div id="pad"></div>
   </div></section>
   <section id="p-mix" class="page" hidden><div class="in">
-    <div class="seg" id="mixp"><button data-v="vol">Volume</button><button data-v="verb">Reverb</button><button data-v="pan">Pan</button><button data-v="fx">Room</button><button data-v="bus">Buses</button></div>
+    <div class="seg" id="mixp"><button data-v="vol">Volume</button><button data-v="verb">Reverb</button><button data-v="pan">Pan</button><button data-v="fx">Room</button><button data-v="bus">Buses</button><button data-v="duck">Duck</button></div>
     <div id="mixl"></div><div id="fx"></div>
   </div></section>
   <section id="p-song" class="page" hidden><div class="in" id="song"></div></section>
