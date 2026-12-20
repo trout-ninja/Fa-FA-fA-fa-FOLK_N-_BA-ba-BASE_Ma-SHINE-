@@ -70,20 +70,20 @@ const PORCH = ['Train beat', 'Folk waltz', 'Porch stomp', 'Spoon jig', 'Bones re
   ['4/4', 'Boom bap', 1, { kick: 'X......x..x.....', snare: '....X.......X..o', chat: 'x.o.x.o.x.o.x.o.' }, {}, 59],
   ['4/4', 'Train beat', 1, { kick: 'X...x...X...x...', snare: 'ooXooooXooXooooX' }, { snare: 3 }],
   ['4/4', 'Porch stomp', 1, { stomp: 'X.......X.......', spoons: '....X.x.....X.xx', wash: 'x.o.x.o.x.o.x.o.' }, { wash: 0 }, 0, 104],
-  ['4/4', 'Bones reel', 1, { hand: 'X...x...X...x...', bones: 'x.oxx.oxx.oxx.ox', clap: '....x.......x...' }, { hand: 4 }, 0, 112],
-  ['4/4', 'Folk N’ Bass', 2, { kick: 'X...................x...........X...x...............x...........', snare: '........X.....o...o.....X...............X.....o.........X.....o.', chat: 'x...o...x...o...x...o...x...o...x...o...x...o...x...o...x...o...', spoons: '......o...............o.......x.......o...............o.....o...' }, { kick: 1 }, 0, 174],
+  ['4/4', 'Bones reel', 1, { cajon: 'X...x...X...x...', bones: 'x.oxx.oxx.oxx.ox', clap: '....x.......x...' }, { cajon: 0 }, 0, 112],
+  ['4/4', 'Folk N’ Bass', 2, { kick: 'X...................x...........X...x...............x...........', snare: '........X.....o...o.....X...............X.....o.........X.....o.', chat: 'x...o...x...o...x...o...x...o...x...o...x...o...x...o...x...o...', spoons: '......o...............o.......x.......o...............o.....o...' }, { kick: 9 }, 0, 174],
   ['4/4', 'Bossa', 2, { kick: 'x..xx..xx..xx..xx..xx..xx..xx..x', rim: 'x..x..x...x..x..x..x..x...x..x..', maracas: 'x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.x.' }],
-  ['4/4', 'Trap rolls', 1, { kick: 'X.............x.....x...........', snare: '................X...............', chat: 'x...x...x...xxxxx...x...xoxoxxxx' }, { kick: 2, snare: 2, chat: 2 }],
+  ['4/4', 'Trap rolls', 1, { kick: 'X.............x.....x...........', snare: '................X...............', chat: 'x...x...x...xxxxx...x...xoxoxxxx' }, { kick: 4, snare: 2, chat: 2 }],
   ['4/4', 'Stomp, stomp, clap', 1, { stomp: 'X.x.....X.x.....', clap: '....X.......X...' }, { clap: 2, stomp: 1 }],
-  ['4/4', 'Funeral march', 2, { funeral: 'X.......x..xX...X.......x.......', snare: 'x...o.oox...o...x...o.oox.ooxoxo' }, { snare: 4 }],
+  ['4/4', 'Funeral march', 2, { funeral: 'X.......x..xX...X.......x.......', snare: 'x...o.oox...o...x...o.oox.ooxoxo' }, { snare: 15 }],
   ['4/4', 'One drop', 1, { kick: '........X.......', rim: '........X.......', chat: 'x.o.x.o.x.o.x.ox' }, {}, 60],
   ['4/4', 'Shuffle', 1, { kick: 'X.....X....x', snare: '...X.....X..', chat: 'x.xx.xx.xx.x' }],
   ['4/4', 'Half-time shuffle', 1, { kick: 'X....x.....x', snare: '.o..o.Xo..o.', chat: 'x.xx.xx.xx.x' }],
   ['4/4', 'Triplet toms', 1, { kick: 'X.....X.....', htom: '.xx......xx.', ltom: '...xxx.....x', tamb: 'o..o..o..o..' }],
   ['6/8', 'Six-eight ballad', 1, { kick: 'X.....', snare: '...X..', chat: 'xoxxox' }],
-  ['6/8', 'Spoon jig', 1, { stomp: 'X..x..', spoons: 'XoxXox', tamb: '...x..' }, { tamb: 0 }, 0, 100],
+  ['6/8', 'Spoon jig', 1, { stomp: 'X..x..', spoons: 'XoxXox', tamb: '...x..' }, { tamb: 10 }, 0, 100],
   ['6/8', 'Rolling six', 2, { kick: 'X....xx....x', snare: '...X.....X..', tamb: 'x.ox.ox.ox.o' }],
-  ['6/8', 'Dirge', 2, { funeral: 'X....xx.....', snare: '...o.....oxx' }, { snare: 4 }],
+  ['6/8', 'Dirge', 2, { funeral: 'X....xx.....', snare: '...o.....oxx' }, { snare: 15 }],
   ['5/4', 'Five, three and two', 1, { kick: 'X.....X...', snare: '...x....X.', chat: 'xoxoxoxoxo' }],
   ['7/8', 'Seven, two two three', 1, { kick: 'X...X..', snare: '..x..x.', cowbell: 'x.x.x..' }],
   ['9/8', 'Nine-eight sway', 1, { kick: 'X.....x..', rim: '...x..x..', maracas: 'xooxooxoo' }],
@@ -1124,13 +1124,21 @@ function drawHush() {
   const L = soloed(), n = L.length; $('hush').hidden = !n;
   if (n) $('hush').innerHTML = `<p class="x"><b>Solo is on.</b> Only ${esc(named(L))} ${n > 1 ? 'play' : 'plays'}.</p><button class="go">Turn it off</button>`;
 }
+// Pads fill the screen: a row that's short shares out its width, so there's never a hole. n pads in rows of up to c, as even as they'll go.
+const WIDE = matchMedia('(min-width:760px)'); WIDE.addEventListener('change', () => drawPads());
+function padRows(n, c) { const R = Math.max(1, Math.ceil(n / c)), k = Math.floor(n / R), more = n % R; return Array.from({ length: R }, (_, i) => k + (i < more ? 1 : 0)); }
+function padFit(n) {                                          // how many thin columns to lay out, and how many each pad covers
+  const rows = padRows(n, S.padCols + (WIDE.matches ? 2 : 0)), a = rows[0], b = rows[rows.length - 1], gcd = (x, y) => y ? gcd(y, x % y) : x, all = a * b / gcd(a, b); return [all, rows.flatMap(k => Array(k).fill(all / k))];
+}
 function drawPads() {
+  if (ui.drag) { ui.drag.again = true; return; } if (![2, 3, 4].includes(S.padCols)) S.padCols = 2;
   drawHush(); drawFreeBar(); drawTook(); lean(); drawBack();
-  if (ui.set !== 4) ui.set = 1; const notes = ui.set === 4, taking = !notes && R.quick && (R.on || R.wait), set = ui.setup && !notes; drawRec(); press($('pset'), ui.set); $('padset').hidden = notes; $('padset').setAttribute('aria-pressed', set); $('padset').textContent = set ? 'Done' : 'Set up'; $('padset').disabled = FT.on; $('notes').hidden = !notes; $('padcfg').hidden = !set; $('nopads').hidden = notes || taking || S.pads.some(Boolean); $('setb').disabled = FT.on || R.on || R.wait; $('pad').classList.toggle('nt', notes); $('pad').classList.toggle('set', set);
+  if (ui.set !== 4) ui.set = 1; const notes = ui.set === 4, taking = !notes && R.quick && (R.on || R.wait), set = ui.setup && !notes, up1 = padsUp(); if (ui.move && (notes || taking || set || FT.on || ui.rec || up1 < 2 || ui.tab !== 'pads')) ui.move = false; const mv = ui.move; drawRec(); drawTop(notes, up1); press($('pset'), ui.set); $('padset').hidden = notes; $('padset').setAttribute('aria-pressed', set); $('padset').textContent = set ? 'Done' : 'Set up'; $('padset').disabled = FT.on; $('notes').hidden = !notes; $('padcfg').hidden = !set; $('nopads').hidden = notes || taking || S.pads.some(Boolean); $('setb').disabled = FT.on || R.on || R.wait; $('pad').classList.toggle('nt', notes); $('pad').classList.toggle('set', set); $('pad').classList.toggle('mv', !!mv); $('pad').style.gridTemplateColumns = '';
   if (notes) { drawNotes(); return; }
-  if (set) $('padcfg').innerHTML = `<p>Drag a pad to move it. Tap its small box for its options. Each drum can have its own roll there, under On the pads.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${[[0, 'Off'], ...SPEEDS].map(([v, n]) => `<option value="${v}"${v === S.roll ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${S.roll ? `<div class="sl"><span>Hold this long before it rolls</span><output>${waitText()}</output><input type="range" id="rollwait" min="100" max="1000" step="10" value="${mine.wait}" style="${fill(mine.wait, 100, 1000)}" aria-label="Hold this long before it rolls"></div>` : ''}${slide('Natural rolls', 'rollFeel', 0, 1, .02)}${slide('Pad timing', 'padSnap', 0, 1, .01)}${slide('Vary strength', 'vary', 0, 1, .02)}<div class="r"><p class="x">Makes the hits you recorded land harder and softer, each one differently.</p><button data-a="deal">Shuffle</button></div>`;
-  const off = taking ? ' disabled' : ''; $('pad').style.setProperty('--pc', S.padCols); $('pad').style.setProperty('--pw', S.padCols + 2); $('pad').dataset.pc = S.padCols; $('pad').classList.toggle('many', S.padCols === 2 && S.pads.length > 7);
-  $('pad').innerHTML = S.pads.map((id, j) => { if (taking && j === ui.takeAt) return takeHTML(); const l = id && lane(id); return l ? `<div class="pd${hushed(id) ? ' hush' : ''}" data-p="${j}"><button data-id="${id}"${off}><b>${plainName(l)}</b><small>${hushed(id) || withHit(l)}${SH.on && id === shakeId() ? ' · Shake' : ''}</small></button><button class="bx" data-box="${id}" aria-label="Options for ${l.nm}"${off}>${BOX}</button></div>` : `<button class="slot" data-p="${j}" data-slot="${j}" aria-label="Empty pad ${j + 1}. Pick a voice"${off}><b>+</b><span>Empty</span></button>`; }).join('') + (taking && ui.takeAt >= S.pads.length ? takeHTML() : set ? '' : `<button class="slot add" data-slot="${S.pads.length}" aria-label="Add a pad"${off}><b>+</b></button>`);
+  if (set) $('padcfg').innerHTML = `<p>Tap a pad’s small box for its options. Each drum can have its own roll there, under On the pads.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${[[0, 'Off'], ...SPEEDS].map(([v, n]) => `<option value="${v}"${v === S.roll ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${S.roll ? `<div class="sl"><span>Hold this long before it rolls</span><output>${waitText()}</output><input type="range" id="rollwait" min="100" max="1000" step="10" value="${mine.wait}" style="${fill(mine.wait, 100, 1000)}" aria-label="Hold this long before it rolls"></div>` : ''}${slide('Natural rolls', 'rollFeel', 0, 1, .02)}${slide('Pad timing', 'padSnap', 0, 1, .01)}${slide('Vary strength', 'vary', 0, 1, .02)}<div class="r"><p class="x">Makes the hits you recorded land harder and softer, each one differently.</p><button data-a="deal">Shuffle</button></div>`;
+  const off = taking ? ' disabled' : '', L = S.pads.map((id, j) => [id && lane(id), j]).filter(([l, j]) => l || taking && j === ui.takeAt); if (taking && ui.takeAt >= S.pads.length) L.push([null, ui.takeAt]); const [all, span] = padFit(Math.max(1, L.length)), w = i => `grid-column:span ${span[i]}`;
+  $('pad').dataset.pc = S.padCols; $('pad').classList.toggle('many', S.padCols === 2 && L.length > 8); $('pad').style.gridTemplateColumns = `repeat(${all},minmax(0,1fr))`;
+  $('pad').innerHTML = L.length ? L.map(([l, j], i) => taking && j === ui.takeAt ? `<div class="tk" style="${w(i)}">${takeHTML()}</div>` : `<div class="pd${hushed(l.id) ? ' hush' : ''}" data-p="${j}" style="${w(i)}"><button data-id="${l.id}"${off}><b>${plainName(l)}</b><small>${hushed(l.id) || withHit(l)}${SH.on && l.id === shakeId() ? ' · Shake' : ''}</small></button><button class="bx" data-box="${l.id}" aria-label="Options for ${l.nm}"${off}>${BOX}</button></div>`).join('') : `<button class="slot" data-slot="0" aria-label="Add your first pad"><b>+</b><span>Add your first pad</span></button>`;
 }
 // The same voice at sixteen pitches, low at the bottom. A pad's number is the one its square shows on the grid.
 const SCALES = { major: ['Major', [0, 2, 4, 5, 7, 9, 11]], minor: ['Minor', [0, 2, 3, 5, 7, 8, 10]], five: ['Five notes', [0, 2, 4, 7, 9]], all: ['Every note', [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]] };
@@ -1138,7 +1146,7 @@ const noteLane = () => lane(ui.nid) || roster(S).mine.slice(-1)[0] || rack()[0] 
 const noteKeys = () => { const out = []; for (let n = ui.low; n <= 24 && out.length < 16; n++) if (SCALES[ui.scale][1].includes((n + 24) % 12)) out.push(n); return out; };
 function drawNotes() {
   const L = noteLane(), keys = noteKeys(), rows = []; for (let i = 0; i < keys.length; i += 4) rows.unshift(keys.slice(i, i + 4));
-  const opts = list => list.map(l => `<option value="${l.id}"${l.id === L.id ? ' selected' : ''}>${l.nm}</option>`).join(''), mine = rack(), seenK = new Set, rest = BASE.filter(l => !S.rack.includes(l.id) && !seenK.has(kindOf(l)) && seenK.add(kindOf(l))).map(l => ({ ...l, nm: kindOf(l) }));
+  const opts = list => list.map(l => `<option value="${l.id}"${l.id === L.id ? ' selected' : ''}>${l.nm}</option>`).join(''), mine = rack(), seenK = new Set, rest = BASE.filter(l => !S.rack.includes(l.id) && !SYN.RETIRED.includes(l.syn || l.id) && !seenK.has(kindOf(l)) && seenK.add(kindOf(l))).map(l => ({ ...l, nm: kindOf(l) }));
   $('notes').innerHTML = `<div class="r"><select id="nv" aria-label="Voice to play">${mine.length ? `<optgroup label="In your beat">${opts(mine)}</optgroup>` : ''}<optgroup label="Everything else">${opts(rest)}</optgroup></select><select id="ns" aria-label="Scale">${Object.entries(SCALES).map(([k, [n]]) => `<option value="${k}"${k === ui.scale ? ' selected' : ''}>${n}</option>`).join('')}</select></div>
   <div class="r"><button data-o="-12"${ui.low <= -24 ? ' disabled' : ''}>Lower</button><button data-o="12"${keys[keys.length - 1] >= 24 ? ' disabled' : ''}>Higher</button>${L.own ? `<button data-mono="1" aria-pressed="${L.mono}">One at a time</button>` : ''}</div>`;
   $('pad').innerHTML = rows.map(r => r.map(n => `<button data-n="${n}"${n % 12 ? '' : ' class="root"'} aria-label="${L.nm}, ${n ? Math.abs(n) + ' semitones ' + (n > 0 ? 'up' : 'down') : 'its own pitch'}">${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n)}${n % 12 ? '' : `<small>${n ? 'octave' : 'own pitch'}</small>`}</button>`).join('') + '<i></i>'.repeat(4 - r.length)).join('');
@@ -1202,8 +1210,8 @@ const ROLLS = ['', 'Trail off', 'Build up', 'Stay level'], ROLLSAY = ['', 'The f
 function drawVoice() {
   const l = lane(ui.lane), t = S.tracks[l.id], k = 'tracks.' + l.id + '.', hp = ui.pitch[l.id] || 0, b = clamp(ui.vb, 0, nbars() - 1), j = S.rack.indexOf(l.id), fam = family(l);
   const more = (key, title, note, body) => `<details class="card" data-k="${key}"${ui.open.has(key) ? ' open' : ''}><summary><h3>${title}</h3>${note ? `<span>${note}</span>` : ''}</summary>${body}</details>`;
-  $('voice').innerHTML = `<div class="r"><h2 class="x">${l.nm}</h2><button data-a="close">Done</button></div>${chips('var', versions(l), t.v)}
-  <div class="r"><button class="x" data-a="mute" aria-pressed="${!!t.mute}">Mute</button><button class="x" data-a="solo" aria-pressed="${!!t.solo}">Solo</button></div>
+  $('voice').innerHTML = `<div class="r"><h2 class="x">${l.nm}</h2><button data-a="close">Done</button></div>${chips('var', versions(l, t.v), t.v)}
+  <div class="r"><button class="x" data-a="mute" aria-pressed="${!!t.mute}">Mute</button><button class="x" data-a="solo" aria-pressed="${!!t.solo}">Solo</button><button class="x" data-a="keep" aria-haspopup="dialog" style="padding:0 4px;white-space:nowrap">Save as new</button></div>
   <div class="hits"><span>New hits</span><div class="seg" data-box="hit" aria-label="Strength of the hits you add">${[1, 2, 3, 4, 5, 6].map(v => `<button data-v="${v}" aria-pressed="${v === brushOf(l.id)}">${HITS[v]}</button>`).join('')}</div></div>
   ${more('touch', 'On the pads', t.tap ? speedName(t.tap) + ' on touch' : t.hold < 0 ? '' : t.hold ? 'Rolls in ' + speedName(t.hold) : 'No roll', `<div class="sl"><span>When you touch it</span></div>${chips('tap', [[0, 'One hit'], ...SPEEDS.slice(1)], t.tap)}${t.tap ? `<div class="sl"><span>A quick tap plays</span></div>${chips('tapn', [2, 3, 4, 6, 8, 12].map(n => [n, n]), t.tapn || BURST[t.tap])}<p>It starts the moment you touch it. Keep your finger down and it carries on until you let go.</p>` : `<div class="sl"><span>When you hold it</span></div>${chips('hold', [[-1, S.roll ? 'Like the rest (' + speedName(S.roll) + ')' : 'Like the rest (off)'], [0, 'No roll'], ...SPEEDS], t.hold)}<p>Like the rest follows Hold a pad to roll, in Set up.</p>`}`)}
   <div class="sls">${slide('Volume', k + 'vol', 0, 1.5, .01)}${slide('Pitch', k + 'tune', -24, 24, l.id === 'funeral' ? .5 : 1)}${slide('Fine tune', k + 'fine', -50, 50, 1)}<div id="fitb">${fitHTML(l.id)}</div>${slide('Length', k + 'dec', .2, 3, .05)}${slide('Tone', k + 'tone', -1, 1, .02)}${slide('Attack hardness', k + 'hard', -1, 1, .02)}${slide('Attack time', k + 'att', 0, 1, .02)}${slide('Pitch drop amount', k + 'drop', -24, 36, 1)}${slide('Pitch drop time', k + 'pdec', -1, 1, .02)}${slide('Drive / grit', k + 'grit', 0, 1, .01)}${slide(l.own ? 'Snap' : SYN.partName(l.src || l.id), k + 'part', 0, 2, .02)}${slide('Reverb', k + 'verb', 0, 1, .01)}${slide('Pan', k + 'pan', -1, 1, .02)}</div>
@@ -1232,6 +1240,7 @@ $('voice').addEventListener('click', e => {
   if (box === 'dbl') { t.dbl = +b.dataset.v; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); audition(id, brushOf(id) === 5 ? 5 : 6, ui.pitch[id] || 0); return; } if (a === 'dbl2' || a === 'dbl4') { if (!Object.keys(H).length) delete P.hits[id]; audition(id, a === 'dbl2' ? 5 : 6, ui.pitch[id] || 0); return; }
   if (box === 'trail') { t.trail = +b.dataset.v; if (!Object.keys(H).length) delete P.hits[id]; commit(); drawVoice(); hearRoll(id); return; } if (a === 'rollhear') { if (!Object.keys(H).length) delete P.hits[id]; hearRoll(id); return; }
   if (a === 'close') { if (!Object.keys(H).length) delete P.hits[id]; $('d-voice').close(); return; }
+  if (a === 'keep') { if (!Object.keys(H).length) delete P.hits[id]; openKeep(id); return; }
   if (a === 'trim') { if (!Object.keys(H).length) delete P.hits[id]; $('d-voice').close(); openOwn(id); return; }
   if (a === 'fit' || b.dataset.fit || a === 'home') { if (!Object.keys(H).length) delete P.hits[id]; if (a === 'home') openHome(id); else if (a === 'fit') fitOne(id); else tuneTo(id, +b.dataset.fit); return; }
   if (a === 'mute' || a === 'solo') { t[a] = t[a] ? 0 : 1; ready().apply(); if (a === 'solo') saySolo(); }
@@ -1406,7 +1415,7 @@ $('parts').addEventListener('click', e => {
 });
 
 // ---------- picking, duplicating and deleting voices ----------
-const CATS = [['Drums', ['kick', 'snare', 'rim', 'htom', 'ltom', 'funeral']], ['Played by hand', ['udu', 'cajon', 'conga', 'frame', 'hand']], ['Hats and cymbals', ['chat', 'ohat', 'phat', 'crash', 'ride']], ['From the porch', ['spoons', 'wash', 'bones', 'bottle', 'stomp', 'clap', 'snap']], ['Shake and strike', ['maracas', 'tamb', 'cowbell', 'block', 'bell']]];
+const CATS = [['Drums', ['kick', 'snare', 'rim', 'htom', 'ltom', 'funeral']], ['Played by hand', ['udu', 'cajon', 'conga', 'frame']], ['Hats and cymbals', ['chat', 'ohat', 'phat', 'crash', 'ride']], ['From the porch', ['spoons', 'wash', 'bones', 'bottle', 'stomp', 'clap', 'snap']], ['Shake and strike', ['maracas', 'tamb', 'cowbell', 'block', 'bell']]];
 const kin = l => { const b = l && !l.own && BY[l.src || l.id]; return b ? b.syn || b.id : ''; }, BODY = { udu: 'udu', cajon: 'cajon', conga: 'set of congas', frame: 'frame drum', tamb: 'tambourine' }, family = l => BODY[kin(l)] ? rack().filter(x => kin(x) === kin(l)) : [];   // the instrument a voice belongs to, and every other pad that's a part of it
 const omit = (o, k) => { const q = { ...o }; delete q[k]; return q; };
 function roomFor(own) { if (S.rack.filter(Boolean).length >= MAXR || (!own && Object.keys(S.dups).length >= MAXD)) { toast('That’s the most voices one beat can hold. Delete one first.', 3600); return false; } if (own && Object.keys(S.own).length >= MAXO) { toast('A beat can hold ' + MAXO + ' of your own voices. Delete one first.', 3600); return false; } return true; }
@@ -1440,6 +1449,19 @@ function twin(id, withHits) {
   if (l.own) S.own = { ...S.own, [nid]: { ...S.own[id], n, at: Date.now() } }; else S.dups = { ...S.dups, [nid]: { s: l.src || id, n, at: Date.now() } }; S.tracks[nid] = { ...clone(S.tracks[id]), solo: 0 };
   if (withHits) for (const p of [...S.pats, ...S.park]) if (p.hits[id]) p.hits[nid] = clone(p.hits[id]); under(S.rack, id, nid); under(S.pads, id, nid); ready().apply(); commit(); drawAll(); audition(nid); toast(`${n} is right ${ui.tab === 'pads' ? 'after' : 'under'} ${l.name}.${withHits ? ' It has the same hits.' : ''}`);
 }
+// Save as new: what you've dialled in becomes a voice of its own under its own name, and the one you started from goes back to how it was when you opened it.
+const opened = id => ui.was && ui.was.id === id && ui.was.j !== JSON.stringify(S.tracks[id]) ? ui.was.j : '';
+function openKeep(id) {
+  const l = lane(id), back = opened(id), has = used(id); if (!roomFor(l.own)) return; ui.keep = { id, hits: false };
+  $('keepb').innerHTML = `<div class="r"><h2 class="x">Save as a new voice</h2><button data-k="no">Cancel</button></div><label class="sl"><span>Name</span><output></output><input type="text" id="kname" maxlength="20" autocomplete="off" value="${esc(numbered(kindOf(l)))}" style="grid-column:1/-1"></label>${has ? '<button data-k="hits" aria-pressed="false">Give it the same hits</button>' : ''}<p>${back ? `The new voice keeps the sound you have now. ${l.nm} goes back to how it was when you opened it${has ? ', with its hits' : ''}.` : `The new voice starts with the sound you have now, and ${l.nm} stays as it is. Change either one without touching the other.`}</p><button class="go" data-k="yes">Save it</button>`; $('d-keep').showModal(); const n = $('kname'); n.select();
+}
+$('keepb').addEventListener('click', e => { const b = e.target.closest('button'), k = b && b.dataset.k; if (!k) return; if (k === 'hits') { ui.keep.hits = !ui.keep.hits; b.setAttribute('aria-pressed', ui.keep.hits); return; } const n = $('kname').value.trim().slice(0, 20); $('d-keep').close(); if (k === 'yes') saveNew(ui.keep.id, n, ui.keep.hits); });
+$('keepb').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.id === 'kname') { e.preventDefault(); $('keepb').querySelector('[data-k=yes]').click(); } });
+function saveNew(id, name, withHits) {
+  const l = lane(id), back = opened(id), was = back && JSON.parse(back), n = numbered(name || kindOf(l)), nid = (l.own ? 'own-' : 'dup-') + uid(); if (!roomFor(l.own)) return;
+  if (l.own) S.own = { ...S.own, [nid]: { ...S.own[id], n, at: Date.now() } }; else S.dups = { ...S.dups, [nid]: { s: l.src || id, n, at: Date.now() } }; S.tracks[nid] = { ...clone(S.tracks[id]), solo: 0, mute: 0 }; if (was) S.tracks[id] = { ...was, mute: S.tracks[id].mute, solo: S.tracks[id].solo };
+  if (withHits) for (const p of [...S.pats, ...S.park]) if (p.hits[id]) p.hits[nid] = clone(p.hits[id]); under(S.rack, id, nid); under(S.pads, id, nid); ready().apply(); commit(); if ($('d-voice').open) $('d-voice').close(); drawAll(); audition(nid); toast(`${n} is saved, right ${ui.tab === 'pads' ? 'after' : 'under'} ${l.name}. ${was ? `${l.name} is back to how it was.` : `${l.name} hasn’t changed.`}`, 4200);
+}
 function forgetVoice(id) { const l = lane(id); if (S.duck) S.duck.by = S.duck.by.filter(k => k !== id); for (const p of [...S.pats, ...S.park]) delete p.hits[id]; if (l.own) S.own = omit(S.own, id); else if (l.src) S.dups = omit(S.dups, id); else { S.names = omit(S.names, id); S.tracks[id] = newTracks([BY[id]])[id]; } if (l.own || l.src) delete S.tracks[id]; }
 function dropVoice(id) { const n = lane(id).name, had = used(id); unseat(S.rack, id); unseat(S.pads, id); forgetVoice(id); ready().apply(); commit(); drawAll(); toast(`${n} is gone${had ? ', and so are its hits' : ''}. Undo brings ${had ? 'them' : 'it'} back.`, 3600); }
 const used = id => [...S.pats, ...S.park].some(p => p.hits[id]);
@@ -1450,6 +1472,9 @@ function openMenu(id, where) {
 $('menub').addEventListener('click', e => { const b = e.target.closest('button'), id = ui.menu; if (!b) return; $('d-menu').close(); const m = b.dataset.m; if (!lane(id)) return; if (m === 'dup' || m === 'hits') twin(id, m === 'hits'); if (m === 'del') dropVoice(id); if (m === 'unpad') { unseat(S.pads, id); commit(); drawPads(); toast('That pad is free again. Undo brings it back.'); } });
 // Hold a finger still for a moment. The tap that ends the hold is swallowed so it doesn't also press whatever is under it.
 let holding = null, swallow = false; const letGo = () => { if (holding) clearTimeout(holding.t); holding = null; };
+// Two quick taps are two taps. iPhones zoom in on them unless each place they can land says no, and the gaps between buttons are where they get through.
+let tapped = 0; document.addEventListener('touchend', e => { const now = e.timeStamp, quick = now - tapped < 400; tapped = now; if (quick && e.cancelable && !e.touches.length && !(e.target.closest && e.target.closest('button,a,input,select,textarea,label,summary,#maps'))) e.preventDefault(); }, { passive: false });
+for (const x of ['gesturestart', 'gesturechange']) document.addEventListener(x, e => { if (ui.tab === 'pads' || ui.tab === 'beat') e.preventDefault(); }, { passive: false });
 function holds(box, sel, f) {
   box.addEventListener('pointerdown', e => { const b = e.target.closest(sel); letGo(); if (!b || e.button || b.disabled) return; holding = { x: e.clientX, y: e.clientY, t: setTimeout(() => { holding = null; swallow = true; try { navigator.vibrate && navigator.vibrate(12); } catch (x) {} f(b); }, 460) }; });
   box.addEventListener('contextmenu', e => { const b = e.target.closest(sel); if (!b) return; e.preventDefault(); letGo(); if (!swallow && !$('d-menu').open) f(b); });
@@ -1458,10 +1483,10 @@ document.addEventListener('pointerdown', () => { swallow = false; }, true); docu
 document.addEventListener('click', e => { if (swallow) { swallow = false; e.preventDefault(); e.stopPropagation(); } }, true);
 holds($('grid'), '.lab[data-id],.bx', b => openMenu(b.dataset.id || b.dataset.box, 'rack'));
 
-const versions = l => l.vars.map((n, i) => [i, n]).sort((a, b) => /^Real /.test(b[1]) - /^Real /.test(a[1]) || a[0] - b[0]);   // real recordings come first
+const versions = (l, now) => l.vars.map((n, i) => [i, n]).filter(([i]) => l.own || i === now || !SYN.gone(l.src || l.id, i)).sort((a, b) => /^Real /.test(b[1]) - /^Real /.test(a[1]) || a[0] - b[0]);   // real recordings come first
 function openPick(where, j, swap) { ui.pick = { where, j, swap, kind: null }; drawPick(); $('d-pick').showModal(); $('d-pick').scrollTop = 0; }
 function drawPick() {
-  const w = ui.pick, name = k => kindOf(BY[k]), tile = k => `<button data-kind="${k}">${name(k)}<small>${BY[k].vars.length} sounds</small></button>`;
+  const w = ui.pick, name = k => kindOf(BY[k]), tile = k => `<button data-kind="${k}">${name(k)}<small>${versions(BY[k]).length} sounds</small></button>`;
   if (w.kind) { $('pickb').innerHTML = `<div class="r"><button data-a="back">Back</button><h2 class="x">${name(w.kind)}</h2><button data-a="close">Cancel</button></div><div class="opts">${versions(BY[w.kind]).map(([v, n]) => `<div><button class="hear" data-hear="${v}" aria-label="Hear ${n}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="${PLAY}"/></svg></button><button class="x" data-v="${v}">${n}</button></div>`).join('')}</div>`; return; }
   const spare = w.where === 'pads' ? rack().filter(l => !S.pads.includes(l.id)) : [];
   $('pickb').innerHTML = `<div class="r"><h2 class="x">${w.swap ? 'Swap ' + lane(w.swap).nm : w.where === 'pads' ? 'Pick a sound for this pad' : 'Pick a voice'}</h2><button data-a="close">Cancel</button></div>${w.where === 'pads' && !w.swap ? '<button data-a="sets" class="tall go">Pad sets<small>A whole drum or a whole kit at once. Udu, tambourine, cajon and more.</small></button>' : ''}${spare.length ? `<h3>Already in your beat</h3><div class="chips">${spare.map(l => `<button data-have="${l.id}">${l.nm}</button>`).join('')}</div>` : ''}${CATS.map(([t, ks]) => `<h3>${t}</h3><div class="cats">${ks.map(tile).join('')}</div>`).join('')}<h3>Something else</h3><div class="cats">${tile('laser')}${w.swap ? '' : `${w.where === 'pads' && canMic ? '<button data-a="take">Record a pad<small>Tap, make a sound, tap</small></button>' : ''}<button data-a="own">Your own sound<small>Record or choose one</small></button>`}</div>`;
@@ -1485,7 +1510,7 @@ $('pickb').addEventListener('click', e => {
 const PADSETS = [
   ['One drum, every way to hit it', [
     ['Udu', 'A clay pot with two holes. Deep notes that slide, and a ringing shell.', [['udu', 0, 'Udu low'], ['udu', 1, 'Udu open'], ['udu', 2, 'Udu palm'], ['udu', 4, 'Udu bloop'], ['udu', 5, 'Udu slap'], ['udu', 3, 'Udu bend up'], ['udu', 6, 'Udu rim'], ['udu', 7, 'Udu shoulder'], ['udu', 9, 'Udu rub'], ['udu', 8, 'Udu fingertip']]],
-    ['Tambourine', 'Hit it, shake it both ways, or drag a thumb round the edge.', [['tamb', 10, 'Tamb slap'], ['tamb', 12, 'Tamb shake'], ['tamb', 11, 'Tamb jingle'], ['tamb', 13, 'Tamb twirl'], ['tamb', 14, 'Tamb thumb roll'], ['tamb', 5, 'Tamb skin'], ['tamb', 6, 'Tamb muted'], ['tamb', 9, 'Tamb tap'], ['tamb', 7, 'Tamb brass'], ['tamb', 2, 'Tamb ring']]],
+    ['Tambourine', 'Hit it, shake it both ways, or drag a thumb round the edge.', [['tamb', 10, 'Tamb slap'], ['tamb', 12, 'Tamb shake'], ['tamb', 11, 'Tamb jingle'], ['tamb', 13, 'Tamb twirl'], ['tamb', 14, 'Tamb thumb roll'], ['tamb', 6, 'Tamb muted'], ['tamb', 9, 'Tamb tap']]],
     ['Cajon', 'A box you sit on. Kick and snare in one, for an acoustic set.', [['cajon', 0, 'Cajon bass'], ['cajon', 3, 'Cajon slap'], ['cajon', 1, 'Cajon full'], ['cajon', 4, 'Cajon wires'], ['cajon', 7, 'Cajon heel slide'], ['cajon', 2, 'Cajon edge'], ['cajon', 5, 'Cajon finger tap'], ['cajon', 6, 'Cajon finger roll']]],
     ['Congas and bongos', 'Three congas, low to high, with the slaps and mutes between.', [['conga', 2, 'Tumba'], ['conga', 1, 'Conga'], ['conga', 0, 'Quinto'], ['conga', 5, 'Conga slap'], ['conga', 3, 'Conga bass'], ['conga', 4, 'Conga muted'], ['conga', 7, 'Low bongo'], ['conga', 6, 'High bongo']]],
     ['Frame drum', 'A skin on a hoop, like a bodhran. Good under a jig.', [['frame', 0, 'Frame low'], ['frame', 2, 'Frame high'], ['frame', 1, 'Frame low muted'], ['frame', 3, 'Frame high muted'], ['frame', 5, 'Frame hand brush'], ['frame', 4, 'Frame rim'], ['frame', 6, 'Frame triplet'], ['frame', 7, 'Frame finger roll']]],
@@ -1496,7 +1521,7 @@ const PADSETS = [
     ['Campfire', 'Small and quiet, to sit behind one guitar and a voice.', [['cajon', 0, 'Cajon bass'], ['cajon', 3, 'Cajon slap'], ['maracas', 1, 'Egg shaker'], ['tamb', 12, 'Tamb shake'], ['snap', 0, 'Snaps'], ['snare', 3, 'Snare brush'], ['spoons', 4, 'Spoons'], ['bell', 0, 'Triangle']]],
     ['Porch band', 'Whatever was lying around the house.', [['stomp', 1, 'Stomp'], ['clap', 0, 'Claps'], ['spoons', 4, 'Spoons'], ['spoons', 6, 'Spoons double'], ['wash', 0, 'Washboard down'], ['wash', 4, 'Washboard chuck'], ['bones', 0, 'Bones'], ['tamb', 10, 'Tambourine'], ['block', 0, 'Wood block'], ['cowbell', 0, 'Cowbell'], ['bottle', 0, 'Bottle pop'], ['bottle', 1, 'Clay pop']]],
     ['Drum kit', 'The whole thing, kick to crash.', [['kick', 9, 'Kick'], ['snare', 13, 'Snare'], ['chat', 6, 'Closed hat'], ['ohat', 6, 'Open hat'], ['rim', 3, 'Side stick'], ['phat', 3, 'Pedal hat'], ['ltom', 5, 'Low tom'], ['htom', 4, 'High tom'], ['crash', 4, 'Crash'], ['ride', 3, 'Ride']]],
-    ['Brushes', 'Soft hands, for slow songs and waltzes.', [['kick', 3, 'Kick'], ['snare', 3, 'Snare brush'], ['snare', 10, 'Snare brush swish'], ['rim', 0, 'Side stick'], ['phat', 1, 'Pedal hat'], ['ride', 2, 'Ride'], ['maracas', 2, 'Cabasa'], ['bell', 1, 'Finger cymbal']]],
+    ['Brushes', 'Soft hands, for slow songs and waltzes.', [['kick', 3, 'Kick'], ['snare', 3, 'Snare brush'], ['snare', 10, 'Snare brush swish'], ['rim', 3, 'Side stick'], ['phat', 1, 'Pedal hat'], ['ride', 3, 'Ride'], ['maracas', 2, 'Cabasa'], ['bell', 1, 'Finger cymbal']]],
     ['Procession', 'Big drums, slow feet.', [['funeral', 5, 'Funeral muffled'], ['funeral', 4, 'Funeral boom'], ['snare', 15, 'Snare old wood'], ['snare', 11, 'Snare buzz roll'], ['funeral', 10, 'Timpani'], ['rim', 2, 'Sticks'], ['crash', 4, 'Crash'], ['bell', 4, 'Tolling bell']]],
     ['Spooky boys', 'Big dark drums, a gong and things that moan.', [['funeral', 4, 'Funeral boom'], ['funeral', 6, 'Funeral thunder'], ['funeral', 5, 'Funeral muffled'], ['funeral', 7, 'Funeral swell'], ['funeral', 8, 'Funeral moan'], ['funeral', 9, 'Funeral groan'], ['bell', 4, 'Bell toll'], ['bell', 5, 'Gong'], ['tamb', 13, 'Tamb twirl'], ['bell', 6, 'Gong scrape']]],
     ['Folk N’ Bass', 'Tight drums, spoons, and a low end.', [['kick', 9, 'Kick'], ['snare', 13, 'Snare'], ['kick', 10, 'Kick boom'], ['chat', 6, 'Closed hat'], ['spoons', 4, 'Spoons'], ['ohat', 6, 'Open hat'], ['wash', 2, 'Washboard tap'], ['ride', 1, 'Ride bell']]]
@@ -1869,8 +1894,56 @@ $('repb').onclick = e => {
   const k = d.k, v = d.n, n = S.rep[k]; if (!k) return; S.rep[k] = v === '+' ? Math.min(99, (n || 1) + 1) : v === '-' ? Math.max(1, n - 1) : +v; E.pass = 1; commit(); drawHead(); drawRep();
 };
 
+// ---------- hold a hit, then slide it somewhere else along its row ----------
+// Places are counted in thirds of a slot from the top of the song, so a triplet and a straight hit are measured the same way.
+const bar3 = () => steps() * 3, keyAt = q => { const i = Math.floor(q / bar3()), r = q - i * bar3(), [si, pb] = lay().at[i]; return [S.pats[si], pb * BAR + Math.floor(r / 3), r % 3]; };
+function placeName(q) { const u = unit(), b = Math.floor(q / bar3()), r = q - b * bar3(), f = r % u / u, t = [[0, ''], [.25, ' e'], [.5, ' &'], [.75, ' a'], [1 / 3, ' trip'], [2 / 3, ' let']].find(x => Math.abs(x[0] - f) < 1e-6); return `Bar ${b + 1}, ${Math.floor(r / u) + 1}${t ? t[1] : ' +'}`; }
+function hitsNear(id, q, far) {                               // every hit in this row within reach: where it is and what it is
+  const out = [], w = bar3(); for (let i = Math.max(0, Math.floor((q - far) / w)), e = Math.min(nbars() - 1, Math.floor((q + far) / w)); i <= e; i++) { const [si, pb] = lay().at[i], R = S.pats[si].hits[id]; if (R) for (let s = 0; s < steps(); s++) { const h = R[pb * BAR + s]; if (h) out.push([i * w + s * 3 + (h[2] | 0), h]); } } return out;
+}
+function moveHit(id, q0, q1) {                                // its strength, pitch and any quick taps inside it go along
+  const [A, k0] = keyAt(q0), [B, k1, t1] = keyAt(q1), h = A.hits[id] && A.hits[id][k0]; if (!h || q0 === q1) return false;
+  delete A.hits[id][k0]; if (!Object.keys(A.hits[id]).length) delete A.hits[id]; (B.hits[id] || (B.hits[id] = {}))[k1] = shiftCell(h, t1); ui.at = q1 / bar3(); commit(); if (!E.on) audition(id, h[0], h[1]); return true;
+}
+// find(x, y, target) says what's under the finger: { id, q, h, z the steps it moves in, px the width of one third }. draw(it) shows it on its way, and draw(null) puts the screen back.
+let sliding = null;
+function slides(sc, find, left, draw) {
+  const begin = (x0, y0, target, on, off) => {
+    const it = find(x0, y0, target); if (!it) return; const s0 = sc.scrollLeft, t0 = performance.now(), q0 = it.q; let x = x0, up = false, far = false, raf = 0;
+    const put = () => { const d = (x - x0 + sc.scrollLeft - s0) / it.px, top = nbars() * bar3() - it.z, q = Math.abs(d) < it.z * .5 ? q0 : clamp(Math.round((q0 + d) / it.z) * it.z, 0, Math.floor(top / it.z) * it.z); if (q !== it.q) { it.q = q; far = true; } draw(it); };
+    const creep = () => { raf = requestAnimationFrame(creep); const r = sc.getBoundingClientRect(), L = r.left + left() + 22, R = r.right - (mine.side && sc === $('gs') ? mine.in[1] : 0) - 22, d = x < L ? x - L : x > R ? x - R : 0; if (d && far) { const was = sc.scrollLeft; sc.scrollLeft += clamp(d / 4, -12, 12); if (sc.scrollLeft !== was) put(); } };   // held near the edge, the song slides along under it
+    const timer = setTimeout(() => { if (pz) { done(); return; } up = true; sliding = it; it.from = q0; letGo(); try { navigator.vibrate && navigator.vibrate(12); } catch (e) {} if (E.on) { ui.hold = true; drawFollow(); } draw(it); raf = requestAnimationFrame(creep); }, 300);
+    const done = () => { clearTimeout(timer); cancelAnimationFrame(raf); off(move, end); if (up) { sliding = null; draw(null); } };
+    const move = (nx, ny, e) => { if (up) { if (e.cancelable) e.preventDefault(); x = nx; put(); } else if (Math.hypot(nx - x0, ny - y0) > 8 || e.touches && e.touches.length > 1) done(); };
+    const end = (e, drop) => { const q = it.q, was = up; done(); if (!was) return; if (drop && q !== q0) { if (e.cancelable) e.preventDefault(); moveHit(it.id, q0, q); draw(0); } else if (performance.now() - t0 > 650) { if (e.cancelable) e.preventDefault(); if (!e.touches) swallow = true; } };   // a slow tap that went nowhere is still a tap
+    on(move, end);
+  };
+  sc.addEventListener('touchstart', e => {
+    if (e.touches.length !== 1 || sliding) return; const el = e.target, t = e.touches[0]; let m, u, c;   // listened for on the square itself: it may leave the grid while the song slides by, but the finger still reports to it
+    begin(t.clientX, t.clientY, el, (move, end) => { m = v => move(v.touches[0].clientX, v.touches[0].clientY, v); u = v => end(v, true); c = v => end(v, false); el.addEventListener('touchmove', m, { passive: false }); el.addEventListener('touchend', u); el.addEventListener('touchcancel', c); }, () => { el.removeEventListener('touchmove', m); el.removeEventListener('touchend', u); el.removeEventListener('touchcancel', c); });
+  }, { passive: true });
+  sc.addEventListener('pointerdown', e => {
+    if (e.pointerType !== 'mouse' || e.button || sliding) return; let m, u; begin(e.clientX, e.clientY, e.target, (move, end) => { m = v => move(v.clientX, v.clientY, v); u = v => { if (it2()) swallow = true; end(v, true); }; document.addEventListener('pointermove', m); document.addEventListener('pointerup', u); }, () => { document.removeEventListener('pointermove', m); document.removeEventListener('pointerup', u); });
+  });
+  sc.addEventListener('contextmenu', e => { if (sliding || e.target.closest('.c')) e.preventDefault(); });
+}
+const it2 = () => sliding && sliding.q !== sliding.from;
+// On the grid
+function gridSpot(x, y, el) {
+  const c = el.closest && el.closest('#bb .c'); if (!c) return null; const i = +c.closest('.bar').dataset.b, id = c.closest('.rw').dataset.id, z = Z3(), px = bw() / bar3(), q = (x - $('gs').getBoundingClientRect().left - GW + $('gs').scrollLeft) / px, c0 = i * bar3() + +c.dataset.c * z, reach = px * z >= 30 ? 0 : 18 / px;
+  let best = null, far = 1e9; for (const [at, h] of hitsNear(id, q, z + reach)) { const on = (at - Math.floor(at / bar3()) * bar3()) % z === 0, mid = on ? at + z / 2 : at, d = Math.abs(mid - q) - (on ? 0 : z * .2);   // a line lies on top of the square it's in, so it's the one you're pointing at
+     if (reach ? d <= z / 2 + reach : at >= c0 && at < c0 + z) if (d < far) { far = d; best = { id, q: at, h, z, px }; } } return best;
+}
+function gridSlide(it) {
+  let g = $('lift'); for (const e of $('bb').querySelectorAll('.lft')) e.classList.remove('lft'); if (!it) { if (g) g.remove(); if (it === 0) { const y = $('gs').scrollTop; drawGrid(); $('gs').scrollTop = y; drawPats(); } return; }
+  if (!g) { g = document.createElement('div'); g.id = 'lift'; g.innerHTML = '<u></u><i></i><b></b>'; $('grid').append(g); } const j = GL.findIndex(l => l && l.id === it.id), on = it.q % bar3() % it.z === 0, w = on ? it.z * it.px : 8, x = GW + it.q * it.px - (on ? 0 : 4), top = hd() + j * RH, sy = $('gs').scrollTop, lo = top - sy < 38;
+  g.style.cssText = `left:${x}px;width:${w}px;--t:${top}px;--y:${lo ? top + RH + 18 : Math.max(sy + 2, top - 50)}px;--h:${RH}px;--c:${col(keyAt(it.q)[0].k)};height:${$('bb').clientHeight}px`; g.className = 'k' + it.h[0] + (on ? '' : ' ln'); g.lastChild.textContent = placeName(it.q); const r = x - $('gs').scrollLeft - GW, v = view(); g.lastChild.style.transform = `translateX(${clamp(0, 54 - r - w / 2, v - 54 - r - w / 2)}px) translateX(-50%)`;
+  const q = it.from % bar3(), c = $('bb').querySelector(`.bar[data-b="${Math.floor(it.from / bar3())}"] [data-id="${it.id}"] [data-c="${Math.floor(q / it.z)}"]`); if (c) { const L = [...c.querySelectorAll('i')], n = q % it.z && L.find(e => Math.abs(parseFloat(e.style.left) - q % it.z / it.z * 100) < .5); (n || c).classList.add('lft'); }
+}
+slides($('gs'), gridSpot, () => GW, gridSlide);
+
 // ---------- whole song view: every voice across every bar ----------
-const M = { z: 'fit', bar: -1, x0: 92, t: 0 };
+const M = { z: 'fit', bar: -1, x0: 92, t: 0, pick: 0, it: null };
 function mapSize() { const v = $('mapv'), W = v.clientWidth - M.x0, n = Math.max(nbars(), recBars()); M.n = n; M.bw = M.z === 'fit' ? W / n : M.z === 'bar' ? Math.max(54, W / n) : Math.max(steps() * 8, W / n); M.L = LANES().filter(l => S.pats.some(p => p.hits[l.id])); M.top = hasSong() ? 86 : 46; M.rh = clamp((v.clientHeight - M.top - 4) / Math.max(1, M.L.length), 17, 38); $('mapsp').style.width = M.x0 + M.bw * n + 'px'; $('mapsp').style.height = M.top + M.L.length * M.rh + 'px'; }
 function drawMap() {
   if (!$('d-map').open) return; mapSize(); const cv = $('mapc'), w = cv.clientWidth, h = cv.clientHeight, dpr = Math.min(2, devicePixelRatio || 1); cv.width = w * dpr; cv.height = h * dpr; const g = cv.getContext('2d'), F = (s, b) => b + ' ' + s + 'px "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif'; g.scale(dpr, dpr);
@@ -1878,22 +1951,37 @@ function drawMap() {
   g.fillStyle = '#1b110b'; g.fillRect(0, 0, w, h); L.forEach((l, j) => { g.fillStyle = j % 2 ? '#271910' : '#2e1d12'; g.fillRect(x0, top + j * rh - sy, w, rh); });
   if (M.bar >= 0) { g.fillStyle = '#b99aff40'; g.fillRect(X(M.bar), 0, Math.max(2, bw), h); }
   const bt = beats(); for (let i = a; i < z; i++) { if (bw > 9 || i % 4 === 0) { g.fillStyle = '#6b4a2c'; g.fillRect(X(i), top, 1, h); } if (bw > 130) for (const s of bt) if (s) { g.fillStyle = '#46301d99'; g.fillRect(X(i) + s / N * bw, top, 1, h); } }
-  for (let i = a; i < z; i++) { const p = patAt(i); if (p < 0) continue; const pb = pageAt(i), H = S.pats[p].hits; L.forEach((l, j) => { const q = H[l.id]; if (!q) return; const t = S.tracks[l.id]; g.globalAlpha = t.mute || (any && !t.solo) ? .25 : 1; g.fillStyle = col(S.pats[p].k); for (let s = 0; s < N; s++) { const e = q[pb * BAR + s]; if (!e) continue; const k = [0, .34, .62, .9, .62][e[0]], hh = Math.max(3, (rh - 3) * k), cw = clamp(bw / N * 2, 1.2, 7); g.fillRect(X(i) + (s + (e[2] | 0) / 3) / N * bw + .5, top + j * rh - sy + (rh - hh) / 2, cw, hh); } }); } g.globalAlpha = 1;
+  for (let i = a; i < z; i++) { const p = patAt(i); if (p < 0) continue; const pb = pageAt(i), H = S.pats[p].hits; L.forEach((l, j) => { const q = H[l.id]; if (!q) return; const t = S.tracks[l.id]; g.globalAlpha = t.mute || (any && !t.solo) ? .25 : 1; g.fillStyle = col(S.pats[p].k); for (let s = 0; s < N; s++) { const e = q[pb * BAR + s]; if (!e) continue; const held = M.it && M.it.id === l.id && M.it.from === (i * N + s) * 3 + (e[2] | 0); if (held) g.globalAlpha *= .3; const k = [0, .34, .62, .9, .62, .62, .62][e[0]], hh = Math.max(3, (rh - 3) * k), cw = clamp(bw / N * 2, 1.2, 7); g.fillRect(X(i) + (s + (e[2] | 0) / 3) / N * bw + .5, top + j * rh - sy + (rh - hh) / 2, cw, hh); if (held) g.globalAlpha /= .3; } }); } g.globalAlpha = 1;
+  if (segOn()) { const p = X(ui.seg.a / N), e = X(Math.min(ui.seg.b, segEnd()) / N); g.fillStyle = '#0d0704a6'; g.fillRect(x0, top, Math.max(0, p - x0), h); g.fillRect(e, top, Math.max(0, w - e), h); g.fillStyle = '#8fd6a4'; g.fillRect(p, 0, 2, h); g.fillRect(e - 2, 0, 2, h); }
+  if (M.it) { const j = L.findIndex(l => l.id === M.it.id), x = X(M.it.q / 3 / N), cw = Math.max(4, clamp(bw / N * 2, 1.2, 7)); g.fillStyle = '#b99aff'; g.fillRect(x + cw / 2 - .5, top, 1.5, h); g.fillStyle = '#ffdc8c'; g.fillRect(x, top + j * rh - sy + 1, cw, rh - 2); }
   g.fillStyle = '#1b110b'; g.fillRect(0, 0, w, top); g.textBaseline = 'middle';
   for (const b of B) { const x = Math.max(x0, X(b.a)), e = Math.min(w, X(b.a + b.len)); if (e <= x0 || x >= w) continue; g.fillStyle = col(S.pats[b.p].k); g.fillRect(x, 18, Math.max(1, e - x - 1), 24); const full = lab(b.p) + (S.pats[b.p].name ? ' ' + S.pats[b.p].name : ''), sh = lab(b.p); g.fillStyle = '#22130a'; g.font = F(16, 700); const tx = g.measureText(full).width + 8 < e - x ? full : g.measureText(sh).width + 3 < e - x ? sh : ''; g.fillText(tx, x + 4, 31); }
   g.font = F(13, 500); g.fillStyle = '#d3b98f'; const gap = [1, 2, 4, 8, 16, 32, 64, 128].find(k => k * bw > 30) || 256; for (let i = Math.floor(a / gap) * gap; i < z; i += gap) if (X(i) >= x0 - 2) g.fillText(i + 1, X(i) + 2, 9);
   if (hasSong()) { g.fillStyle = '#b99aff'; const pk = audio.pk; for (let x = x0; x < w; x += 2) { const at = (x - x0 + sx) / bw, at2 = (x + 2 - x0 + sx) / bw; if (at >= n) break; const f = i => { const k = Math.floor(i), o = barF(k); return o + (barF(k + 1) - o) * (i - k); }, i0 = Math.max(0, Math.floor(f(at) * 100)), i1 = Math.max(i0 + 1, Math.floor(f(at2) * 100)), st = Math.max(1, (i1 - i0) >> 4); let m = 0; for (let i = i0; i < i1 && i < pk.length; i += st) if (pk[i] > m) m = pk[i]; g.fillRect(x, 64 - m * 18, 1.4, Math.max(1, m * 36)); } }
-  g.fillStyle = '#1b110b'; g.fillRect(0, top, x0, h); L.forEach((l, j) => { const t = S.tracks[l.id]; g.fillStyle = t.mute || (any && !t.solo) ? '#a98a64' : '#f0e2c4'; g.font = F(Math.min(16, rh - 2), 600); g.fillText(l.name, 8, top + j * rh - sy + rh / 2 + 1, x0 - 14); }); g.fillStyle = '#1b110b'; g.fillRect(0, 0, x0, top); g.fillStyle = '#d3b98f'; g.font = F(14, 500); g.fillText('Bar', 8, 9); g.fillText('Section', 8, 31); if (hasSong()) g.fillText('Recording', 8, 64);
+  g.fillStyle = '#1b110b'; g.fillRect(0, top, x0, h); L.forEach((l, j) => { const t = S.tracks[l.id]; g.fillStyle = t.mute || (any && !t.solo) ? '#a98a64' : '#f0e2c4'; g.font = F(Math.min(16, rh - 2), 600); g.fillText(l.name, 8, top + j * rh - sy + rh / 2 + 1, x0 - 14); }); g.fillStyle = '#1b110b'; g.fillRect(0, 0, x0, top); g.fillStyle = '#d3b98f'; g.font = F(14, 500); g.fillText('Bar', 8, 9); g.fillText('Section', 8, 31); if (hasSong()) g.fillText('Recording', 8, 64); if (segOn()) { const p = Math.max(x0, X(ui.seg.a / N)), e = Math.min(w, X(Math.min(ui.seg.b, segEnd()) / N)); if (e > p) { g.fillStyle = '#8fd6a4'; g.fillRect(p, 14, e - p, 4); } }
+  if (M.it) { const s = placeName(M.it.q); g.font = F(17, 700); const tw = g.measureText(s).width + 18, j = L.findIndex(l => l.id === M.it.id), x = clamp(X(M.it.q / 3 / N) - tw / 2, x0 + 2, w - tw - 2), y = Math.max(2, top + j * rh - sy - 56); g.fillStyle = '#ffdc8c'; g.beginPath(); g.roundRect ? g.roundRect(x, y, tw, 30, 7) : g.rect(x, y, tw, 30); g.fill(); g.fillStyle = '#22130a'; g.fillText(s, x + 9, y + 16); }
   if (!L.length) { g.fillStyle = '#d3b98f'; g.font = F(17, 500); g.fillText('No drums in the song yet.', x0 + 8, top + 24); }
   cv.setAttribute('aria-label', 'Song map: ' + B.map(b => 'section ' + lab(b.p) + ' ' + plural(b.len)).join(', ')); mapHead(); mapInfo();
 }
-function mapInfo() { const i = M.bar, n = M.n || nbars(), t = nbars() * barDur() / speed(); if (i < 0 || i >= n) { $('mapi').textContent = plural(nbars()) + ', ' + clock(hasSong() ? audio.buf.duration / speed() : t).replace(/\.\d$/, '') + '. Tap a bar.'; } else { const p = patAt(i); $('mapi').textContent = `Bar ${i + 1}` + (p < 0 ? ', no drums yet' : `, ${lab(p)} bar ${pageAt(i) + 1} of ${S.pats[p].bars}`); } $('mape').disabled = i < 0 || patAt(i) < 0; $('mapp').textContent = E.on ? 'Pause' : i < 0 ? 'Play' : 'Play here'; press($('mapz'), M.z); }
+function mapInfo() {
+  const i = M.bar, n = M.n || nbars(), t = nbars() * barDur() / speed(), L = segOn(); if (M.it) return;
+  $('mapi').textContent = M.pick === 1 ? 'Tap the first bar of the loop.' : M.pick === 2 ? `From bar ${M.first + 1}. Now tap the last bar.` : i < 0 || i >= n ? plural(nbars()) + ', ' + clock(hasSong() ? audio.buf.duration / speed() : t).replace(/\.\d$/, '') + '. Tap a bar, or hold a hit and slide it.' : `Bar ${i + 1}` + (patAt(i) < 0 ? ', no drums yet' : `, ${lab(patAt(i))} bar ${pageAt(i) + 1} of ${S.pats[patAt(i)].bars}`);
+  $('mape').disabled = i < 0 || patAt(i) < 0; $('mapp').textContent = E.on ? 'Pause' : i < 0 ? 'Play' : 'Play here'; press($('mapz'), M.z); $('mapl').textContent = M.pick ? 'Cancel' : L ? segName() : 'Loop bars'; $('mapl').setAttribute('aria-pressed', L || !!M.pick); $('mapl').setAttribute('aria-label', L ? `Looping ${segName(1)}. Tap to stop looping` : 'Loop bars');
+}
+// Loop bars: tap the first and the last, and Play goes round between them.
+$('mapl').onclick = () => { if (M.pick) M.pick = 0; else if (segOn()) segOff(); else if (nbars() < 2) { loopBarsOn(0, 0); return; } else { M.pick = 1; M.bar = -1; } drawMap(); };
+function loopBarsOn(a, b) { const N = steps(); ui.seg = { on: true, id: S.id, sig: S.sig, a: a * N, b: (b + 1) * N }; if (S.loop) { S.loop = null; commit(); } E.pass = 1; M.pick = 0; M.bar = -1; drawSeg(); drawHead(); drawMap(); if (E.on) { const p = segSpan(); if (ui.pos < p.from || ui.pos >= p.to) jump(p.from); } toast(a === b ? `Bar ${a + 1} goes round and round now.` : `Bars ${a + 1} to ${b + 1} go round and round now.`, 2600); }
 function mapHead() { const el = $('maph'); if (!E.on || E.tap) { el.hidden = true; return; } const b = barAt(ui.pos), o = barF(b), at = Math.max(0, b + (ui.pos - o) / (barF(b + 1) - o)), x = M.x0 + at * M.bw - $('maps').scrollLeft, w = $('mapv').clientWidth; if ((x > w - 20 || x < M.x0) && performance.now() - M.t > 2500) { M.own = 1; $('maps').scrollLeft = at * M.bw - 30; } el.hidden = x < M.x0 || x > w; el.style.transform = `translateX(${x}px)`; }
-function openMap() { M.bar = -1; $('d-map').showModal(); drawMap(); if (M.z !== 'fit') mapHead(); }
+function openMap() { M.bar = -1; M.pick = 0; $('d-map').showModal(); drawMap(); if (M.z !== 'fit') mapHead(); }
 let mraf = 0; $('maps').addEventListener('scroll', () => { if (M.own) M.own = 0; else M.t = performance.now(); cancelAnimationFrame(mraf); mraf = requestAnimationFrame(drawMap); });
-$('maps').addEventListener('click', e => { const r = $('mapv').getBoundingClientRect(), x = e.clientX - r.left; if (x < M.x0) return; const i = Math.floor((x - M.x0 + $('maps').scrollLeft) / M.bw); M.bar = i >= M.n || i === M.bar ? -1 : i; drawMap(); });
+$('maps').addEventListener('click', e => { const r = $('mapv').getBoundingClientRect(), x = e.clientX - r.left; if (x < M.x0) return; const i = Math.floor((x - M.x0 + $('maps').scrollLeft) / M.bw); if (M.pick) { if (i >= nbars() || i < 0) return; if (M.pick === 1) { M.first = M.bar = i; M.pick = 2; drawMap(); } else loopBarsOn(Math.min(i, M.first), Math.max(i, M.first)); return; } M.bar = i >= M.n || i === M.bar ? -1 : i; drawMap(); });
 $('mapz').onclick = e => { const z = e.target.dataset.v; if (!z) return; const at = M.bar >= 0 ? M.bar : $('maps').scrollLeft / M.bw; M.z = z; mapSize(); $('maps').scrollLeft = Math.max(0, at * M.bw - (M.bar >= 0 ? 60 : 0)); drawMap(); };
-$('mapp').onclick = () => { if (E.on) { stop(); mapInfo(); return; } if (M.bar >= 0) { S.loop = null; drawHead(); } play({ at: M.bar >= 0 ? Math.max(0, barF(M.bar)) : 0 }).then(mapInfo); };
+$('mapp').onclick = () => { if (E.on) { stop(); mapInfo(); return; } if (M.bar >= 0) { S.loop = null; drawHead(); } play({ at: M.bar >= 0 ? Math.max(0, barF(M.bar)) : segOn() ? segSpan().from : 0 }).then(mapInfo); };
+function mapSpot(x, y) {                                      // the steps are as fine as the grid's, or coarser if they'd be too small to aim at
+  const r = $('mapv').getBoundingClientRect(); if (M.pick || x - r.left < M.x0) return null; const l = M.L[Math.floor((y - r.top - M.top + $('maps').scrollTop) / M.rh)], px = M.bw / bar3(), z = [Z3(), ui.tri ? 8 : 12, 24, 48].filter(v => v >= Z3() && bar3() % v === 0).find(v => v * px >= 3); if (!l || y - r.top < M.top || !z) return null;
+  const q = (x - r.left - M.x0 + $('maps').scrollLeft) / px, wide1 = clamp(M.bw / steps() * 2, 1.2, 7) / px / 2; let best = null, far = 20 / px; for (const [at, h] of hitsNear(l.id, q, far + 6)) { const d = Math.abs(at + wide1 - q); if (d < far) { far = d; best = { id: l.id, q: at, h, z, px }; } } return best;
+}
+slides($('maps'), mapSpot, () => M.x0, it => { M.it = it || null; if (it === 0) { drawPats(); drawGrid(); } drawMap(); });
 $('mape').onclick = () => { const b = M.bar; if (patAt(b) < 0) return; $('d-map').close(); ui.hold = true; tab('beat'); goBar(b); drawFollow(); };
 $('mapx').onclick = () => $('d-map').close();
 
@@ -2163,7 +2251,7 @@ $('loop').onclick = () => { if (segOn()) { segOff(); return; } const p = S.pats[
 $('follow').onclick = () => { if (ui.hold) ui.hold = false; else ui.follow = !ui.follow; drawFollow(); };
 $('sig').innerHTML = Object.keys(SIGS).map(s => `<option>${s}</option>`).join(''); $('sig').onchange = e => { const on = E.on; stop(); setSig(e.target.value); commit(); drawAll(); if (on) play({ at: ui.pos }); };
 $('undo').onclick = () => step(undo, redo); $('redo').onclick = () => step(redo, undo); $('save').onclick = () => save(); $('name').onclick = () => { drawFile(); $('d-file').showModal(); };
-function tab(v) { if (v === 'pads' && ui.tab !== 'pads') { ui.from = ui.tab; mine.more = false; } if (v !== 'pads') { ui.setup = false; if (!ui.rec) ui.arm = false; } ui.tab = v; for (const t of ['beat', 'pads', 'mix', 'song']) $('p-' + t).hidden = t !== v; press($('tabs'), v); if (v === 'beat') { const x = ui.bar; drawPats(); drawGrid(); if (Math.floor(($('gs').scrollLeft + 20) / bw()) !== x && !(E.on && following())) goBar(x); } if (v === 'song') drawSong(); if (v === 'mix') drawMix(); seen = null; lean(); drawBack(); }
+function tab(v) { if (v === 'pads' && ui.tab !== 'pads') { ui.from = ui.tab; mine.more = false; } if (v !== 'pads') { ui.setup = false; ui.move = false; if (!ui.rec) ui.arm = false; } ui.tab = v; for (const t of ['beat', 'pads', 'mix', 'song']) $('p-' + t).hidden = t !== v; press($('tabs'), v); if (v === 'beat') { const x = ui.bar; drawPats(); drawGrid(); if (Math.floor(($('gs').scrollLeft + 20) / bw()) !== x && !(E.on && following())) goBar(x); } if (v === 'song') drawSong(); if (v === 'mix') drawMix(); seen = null; lean(); drawBack(); }
 $('tabs').onclick = e => { if (e.target.dataset.v) tab(e.target.dataset.v); };
 
 $('pats').onclick = e => { const b = e.target.closest('button'); if (!b) return; const i = +b.dataset.i; if (i === cur()) { openSec(i); return; } ui.hold = E.on && !S.loop ? true : ui.hold; goBar(lay().st[i], true); drawFollow(); if (S.loop) { S.loop = S.pats[i].id; E.pass = 1; commit(); drawHead(); jump(barF(lay().st[i])); } };
@@ -2172,7 +2260,7 @@ $('grid').onclick = e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (b.id === 'starts' || b.id === 'startgo') { openStarts(); return; } if (d.slot !== undefined) { openPick('rack', +d.slot); return; } if (d.box) { openVoice(d.box); return; } if (b.id === 'say') { ui.say = !ui.say; try { localStorage.setItem('drums-say', +ui.say); } catch (x) {} drawGrid(); return; } if (b.classList.contains('lab')) { audition(d.id); if (mine.side) nameTag(b, d.id); return; } if (d.s) { openSec(+d.s); return; } if (d.r && segOn()) { const q = segSpan(), f = +d.r ? barF(+d.r) : 0; jump(f < q.from && barF(+d.r + 1) > q.from ? q.from : f, true); return; } if (d.r) { S.loop && patAt(+d.r) !== S.pats.findIndex(p => p.id === S.loop) && (S.loop = null, commit(), drawHead()); jump(+d.r ? barF(+d.r) : 0, true); return; } if (!d.c) return;
   const i = +b.closest('.bar').dataset.b, id = b.closest('.rw').dataset.id, c = +d.c, [si, pb] = lay().at[i], [sl, off] = spotOf(c), k = pb * BAR + sl, P = S.pats[si], H = P.hits[id] || (P.hits[id] = {}), p = ui.pitch[id] || 0, h = H[k], lines = h && (h[2] | 0) === off ? [] : between(H, pb * BAR, c);
   if (lines.length) { for (const [x] of lines) delete H[x]; if (!Object.keys(H).length) delete P.hits[id]; if (!ui.cleared) { ui.cleared = true; toast('Cleared. Tap again to put a hit here.', 2400); } }
-  else if (h && h[0] === brushOf(id) && h[1] === p && (h[2] | 0) === off) { delete H[k]; if (!Object.keys(H).length) delete P.hits[id]; } else { H[k] = editCell(h, brushOf(id), p, off); if (!E.on) audition(id, brushOf(id), p); } for (const x of [c - 1, c, c + 1]) patch(i, id, x); ui.at = i + (sl + off / 3) / steps(); commit();
+  else if (h && h[0] === brushOf(id) && h[1] === p && (h[2] | 0) === off) { delete H[k]; if (!Object.keys(H).length) delete P.hits[id]; } else { H[k] = editCell(h, brushOf(id), p, off); if (!E.on) audition(id, brushOf(id), p); tip('slide', 'To move a hit, hold it for a moment, then slide it along.'); } for (const x of [c - 1, c, c + 1]) patch(i, id, x); ui.at = i + (sl + off / 3) / steps(); commit();
 };
 let sraf = 0; $('gs').addEventListener('scroll', () => { if (!sraf) sraf = requestAnimationFrame(() => { sraf = 0; fillBars(); spot(); }); }, { passive: true });
 for (const x of ['pointerdown', 'wheel']) $('bb').addEventListener(x, () => { if (E.on && following()) { ui.hold = true; drawFollow(); } }, { passive: true });   // touching the grid stops it moving under your finger
@@ -2196,7 +2284,7 @@ function spread(w, c) {                                       // w: how wide a b
 function pinchMove(e) { if (!pz || e.touches.length < 2) return; e.preventDefault(); const [d, c] = two(e), L = sizes(); spread(clamp(pz.w * d / pz.d, wide(L[0]) * .8, wide(L[L.length - 1]) * 1.2), c); }
 function pinchEnd(e) { if (!pz || e.touches.length > 1) return; for (const t of pz.on) { t.removeEventListener('touchmove', pinchMove); t.removeEventListener('touchend', pinchEnd); t.removeEventListener('touchcancel', pinchEnd); } pz = null; const b = $('bb'); b.style.transition = calm.matches ? 'none' : 'transform .2s ease-out'; b.style.transform = 'scaleX(1)'; clearTimeout(ui.zt); ui.zt = setTimeout(calmDown, 220); spot(); }
 $('gs').addEventListener('touchstart', e => {
-  if (e.touches.length !== 2 || pz) return; e.preventDefault(); clearTimeout(ui.zt); calmDown(); const [d, c] = two(e); pz = { d, w: bw(), pos: ($('gs').scrollLeft + c) / bw(), on: new Set([...e.touches].map(t => t.target)) }; $('grid').classList.add('pz'); if (E.on) { ui.hold = true; drawFollow(); }
+  if (e.touches.length !== 2 || pz || sliding) return; e.preventDefault(); clearTimeout(ui.zt); calmDown(); const [d, c] = two(e); pz = { d, w: bw(), pos: ($('gs').scrollLeft + c) / bw(), on: new Set([...e.touches].map(t => t.target)) }; $('grid').classList.add('pz'); if (E.on) { ui.hold = true; drawFollow(); }
   for (const t of pz.on) { t.addEventListener('touchmove', pinchMove, { passive: false }); t.addEventListener('touchend', pinchEnd); t.addEventListener('touchcancel', pinchEnd); }   // listen on the squares themselves: they leave the grid when it redraws, but the fingers still report to them
 }, { passive: false });
 let wz = 0; $('gs').addEventListener('wheel', e => { if (!e.ctrlKey) return; e.preventDefault(); wz -= e.deltaY; const L = sizes(), i = L.indexOf(ui.zoom), j = clamp(i + (wz > 40 ? 1 : wz < -40 ? -1 : 0), 0, L.length - 1); if (Math.abs(wz) > 40) wz = 0; if (j !== i) reGrid(() => { ui.zoom = L[j]; }, e.clientX - $('gs').getBoundingClientRect().left - GW); }, { passive: false });   // a trackpad pinch
@@ -2373,7 +2461,7 @@ async function freeBack() {                                   // a take that was
 }
 
 $('pad').addEventListener('click', e => {
-  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.take) { recStop(); return; } if (ui.setup && ui.set === 1) { if (d.box) openVoice(d.box); return; } if (b.eat) { b.eat = false; return; }
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.take) { recStop(); return; } if (ui.move) return; if (ui.setup && ui.set === 1) { if (d.box) openVoice(d.box); else if (d.id) audition(d.id); return; } if (b.eat) { b.eat = false; return; }
   if (d.slot !== undefined) openPick('pads', +d.slot); if (d.box) openVoice(d.box);
 });
 $('notes').addEventListener('change', e => { if (e.target.id === 'nv') ui.nid = e.target.value; else if (e.target.id === 'ns') ui.scale = e.target.value; else return; drawPads(); if (e.target.id === 'nv') audition(noteLane().id); });
@@ -2453,7 +2541,7 @@ const hushRolls = () => { for (const k of [...rolls.keys()]) rollOff(k); for (co
 for (const x of ['pointerup', 'pointercancel']) document.addEventListener(x, e => { fingers.delete(e.pointerId); rollOff(e.pointerId); }); addEventListener('blur', () => { fingers.clear(); hushRolls(); });
 let struck = -1e9;
 $('pad').addEventListener('pointerdown', async e => {
-  let b = e.target.closest('button'); if (!b || e.button) return; const since = performance.now() - struck; b.eat = false; if (ui.setup && ui.set === 1) { if (b.dataset.box) return; const c = e.target.closest('[data-p]'); if (c) dragPad(e, c); return; }
+  let b = e.target.closest('button'); if (!b || e.button) return; const since = performance.now() - struck; b.eat = false; if (ui.move) { const c = e.target.closest('[data-p]'); if (c) dragPad(e, c); return; } if (ui.setup && ui.set === 1) return;
   if (b.dataset.box && (catching() || since < 700)) { b.eat = true; b = b.previousElementSibling; }   // mid-beat, a finger on the small box means the pad. Pause a moment and it opens the options
   if (b.dataset.slot !== undefined && (catching() || since < 300)) b.eat = true;                      // and one on an empty pad means nothing
   if (b.dataset.id === undefined && b.dataset.n === undefined) return;
@@ -2467,13 +2555,23 @@ $('pad').addEventListener('pointerdown', async e => {
 });
 $('pad').addEventListener('contextmenu', e => { if (e.target.closest('[data-id],[data-n]')) e.preventDefault(); });
 holds($('pad'), '.bx', b => { if (!b.eat) openMenu(b.dataset.box, 'pads'); });
-function dragPad(e, c) {                                      // in Set up, a pad follows your finger and trades places with the one you drop it on
-  e.preventDefault(); const from = +c.dataset.p, x0 = e.clientX, y0 = e.clientY; let over = null, moved = false; try { c.setPointerCapture(e.pointerId); } catch (x) {} c.classList.add('up');
-  const at = m => { c.style.pointerEvents = 'none'; const q = document.elementFromPoint(m.clientX, m.clientY), t = q && q.closest('#pad [data-p]'); c.style.pointerEvents = ''; return t && t !== c ? t : null; };
-  const move = m => { moved = moved || Math.hypot(m.clientX - x0, m.clientY - y0) > 6; c.style.transform = `translate(${m.clientX - x0}px,${m.clientY - y0}px) scale(1.04)`; const t = at(m); if (t !== over) { if (over) over.classList.remove('to'); over = t; if (t) t.classList.add('to'); } };
-  const end = m => { c.removeEventListener('pointermove', move); c.removeEventListener('pointerup', end); c.removeEventListener('pointercancel', end); if (m.type === 'pointerup' && over) { const to = +over.dataset.p; [S.pads[from], S.pads[to]] = [S.pads[to], S.pads[from]]; commit(); } else if (!moved && S.pads[from]) audition(S.pads[from]); drawPads(); };
-  c.addEventListener('pointermove', move); c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
+function dragPad(e, c) {                                      // in Move pads, a pad follows your finger. The one you're over slides into its old place, and letting go makes it stick
+  e.preventDefault(); if (ui.drag) return; const box = $('pad'), page = $('p-pads'), els = [...box.querySelectorAll('[data-p]')], r0 = box.getBoundingClientRect(), at = els.map(el => { const r = el.getBoundingClientRect(); return [r.left - r0.left, r.top - r0.top, r.width, r.height]; }), me = els.indexOf(c), mid = i => [at[i][0] + at[i][2] / 2, at[i][1] + at[i][3] / 2];
+  const x0 = e.clientX, y0 = e.clientY, gx = x0 - r0.left - mid(me)[0], gy = y0 - r0.top - mid(me)[1], D = ui.drag = { again: false }; let x = x0, y = y0, to = me, moved = false, raf = 0; try { c.setPointerCapture(e.pointerId); } catch (q) {} c.classList.add('up');
+  const send = (i, j) => { const a = mid(i), b = mid(j); els[i].style.transform = i === j ? '' : `translate(${b[0] - a[0]}px,${b[1] - a[1]}px)`; };
+  const put = () => {
+    const r = box.getBoundingClientRect(), fx = x - r.left, fy = y - r.top, m = mid(me); c.style.transform = `translate(${fx - gx - m[0]}px,${fy - gy - m[1]}px) scale(1.05)`; if (!moved) return;
+    let best = 1e9, j = me; at.forEach(([l, t, w, h], i) => { const d = Math.hypot(Math.max(l - fx, 0, fx - l - w), Math.max(t - fy, 0, fy - t - h)); if (d < best) { best = d; j = i; } }); if (j !== to) { if (to !== me) send(to, to); to = j; if (to !== me) send(to, me); }   // the nearest pad counts, so a gap between two is never a miss
+  };
+  const creep = () => { raf = requestAnimationFrame(creep); const r = page.getBoundingClientRect(), d = y < r.top + 54 ? y - r.top - 54 : y > r.bottom - 54 ? y - r.bottom + 54 : 0; if (d && moved) { const was = page.scrollTop; page.scrollTop += clamp(d / 5, -12, 12); if (page.scrollTop !== was) put(); } };   // more pads than fit: held near the top or bottom, the page slides
+  const move = m => { if (m.pointerId !== e.pointerId) return; x = m.clientX; y = m.clientY; moved = moved || Math.hypot(x - x0, y - y0) > 6; put(); };
+  const end = m => {
+    if (m.pointerId !== e.pointerId) return; for (const k of ['pointermove', 'pointerup', 'pointercancel']) c.removeEventListener(k, k === 'pointermove' ? move : end); cancelAnimationFrame(raf); if (m.type !== 'pointerup') { if (to !== me) send(to, to); to = me; }
+    c.classList.add('down'); send(me, to); if (to !== me) { const a = +c.dataset.p, b = +els[to].dataset.p; [S.pads[a], S.pads[b]] = [S.pads[b], S.pads[a]]; commit(); } else if (!moved) audition(S.pads[+c.dataset.p]); setTimeout(() => { if (ui.drag === D) ui.drag = null; drawPads(); }, calm.matches || to === me && !moved ? 0 : 170);
+  };
+  raf = requestAnimationFrame(creep); c.addEventListener('pointermove', move); c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end);
 }
+$('pad').addEventListener('touchmove', e => { if (ui.drag && e.cancelable) e.preventDefault(); }, { passive: false });
 $('hush').addEventListener('click', e => { if (!e.target.closest('button')) return; for (const l of LANES()) S.tracks[l.id].solo = 0; ready().apply(); commit(); drawAll(); toast('Everything plays again.'); });
 $('padset').onclick = () => { ui.setup = !ui.setup; drawPads(); };
 // ---------- Stop, then Reset ----------
@@ -2517,11 +2615,19 @@ function fullPads(on) {
   if (on) { $('dtop').append($('undo'), $('redo'), bpm, $('tap')); $('pdrop').insertBefore($('hrow'), $('ptabs')); } else { one.insertBefore($('undo'), $('save')); one.insertBefore($('redo'), $('save')); two.append(bpm, $('tap')); one.parentNode.append($('hrow')); }
   drawHead(); awake();
 }
+// Add pad and Move pads sit in a slim row under the bar, or in the bar itself when the phone is sideways.
+const LOW = matchMedia('(max-height:480px) and (min-width:560px)'); LOW.addEventListener('change', () => drawPads());
+function drawTop(notes, n) {
+  const low = LOW.matches, mv = ui.move, busy = FT.on || R.on || R.wait; if (low !== ($('addp').parentNode === $('pbar'))) { if (low) $('pmore').before($('addp'), $('movep')); else $('ptop').append($('addp'), $('movep')); }
+  $('ptop').hidden = low || notes; $('addp').hidden = mv || notes; $('addp').disabled = busy; $('movet').hidden = !mv; $('movep').hidden = notes || n < 2 && !mv; $('movep').disabled = busy || !!ui.rec; $('movep').textContent = mv ? 'Done' : 'Move pads'; $('movep').classList.toggle('go', mv);
+}
+$('addp').onclick = () => { const j = S.pads.indexOf(''); openPick('pads', j < 0 ? S.pads.length : j); };
+$('movep').onclick = () => { ui.move = !ui.move; if (ui.move) { mine.more = false; ui.setup = false; hushRolls(); } drawPads(); drawHead(); };
 function lean() {
   const on = ui.tab === 'pads', flat = wantSide(); if (mine.side && !flat) sideGrid(false); if (on !== mine.full) fullPads(on); if (flat && !mine.side) sideGrid(true); $('pdrop').hidden = !mine.more; $('pad').classList.toggle('nobx', !mine.box);
   $('pmore').setAttribute('aria-expanded', mine.more); $('pmore').setAttribute('aria-label', mine.more ? 'Hide the other buttons' : 'Show the other buttons'); $('boxes').setAttribute('aria-pressed', mine.box); $('boxes').textContent = 'Pad options: ' + (mine.box ? 'on' : 'off'); $('shakeb').setAttribute('aria-pressed', SH.on); $('shakeb').textContent = 'Shake: ' + (SH.on ? 'on' : 'off');
 }
-$('pmore').onclick = () => { mine.more = !mine.more; if (!mine.more) ui.setup = false; drawPads(); drawHead(); };
+$('pmore').onclick = () => { mine.more = !mine.more; ui.move = false; if (!mine.more) ui.setup = false; drawPads(); drawHead(); };
 $('pexit').onclick = () => tab(ui.from || 'beat');
 $('boxes').onclick = () => { mine.box = !mine.box; try { localStorage.setItem('drums-box', mine.box ? '1' : '0'); } catch (e) {} drawPads(); toast(mine.box ? 'Every pad has its options box.' : 'Every options box is off. They’re still there in Set up.', 2800); };
 $('dsave').onclick = () => save(); $('setb').onclick = openSets; $('setb2').onclick = openSets;
@@ -2591,13 +2697,13 @@ function segStart() {                                          // turn it on: th
   if (S.loop) { S.loop = null; commit(); } E.pass = 1; drawSeg(); drawHead(); if (E.on) { const p = segSpan(); if (ui.pos < p.from || ui.pos >= p.to) jump(p.from); } tip('seg', 'Drag Start and Stop to where you want them. Play goes round between them.');
 }
 const segBar = () => segOn() && ui.seg.a / steps() % 1 < .12 ? Math.floor(ui.seg.a / steps()) : -1;   // the bar whose name the Start tab would cover
-function drawSeg() { const e = $('seg'), on = segOn(), n = segBar(); for (const [k, el] of shown) el.classList.toggle('ls', k === n * 8); e.hidden = !on; $('gloop').setAttribute('aria-pressed', on); $('gloop').lastChild.textContent = on ? segName() : 'Loop'; $('gloop').setAttribute('aria-label', on ? `Looping ${segName(1)}. Tap to stop looping` : 'Loop a stretch'); $('gwav').hidden = !on; $('gmap').hidden = on; if (!on) return; const q = ui.seg, k = bw() / steps(), b = Math.min(q.b, segEnd()); e.style.left = GW + q.a * k + 'px'; e.style.width = (b - q.a) * k + 'px'; for (const h of e.querySelectorAll('button')) h.setAttribute('aria-label', (h.dataset.end === 'a' ? 'Start' : 'Stop') + ', ' + segName(1) + '. Arrow keys move it'); }
+function drawSeg() { const e = $('seg'), on = segOn(), n = segBar(); $('segb').setAttribute('aria-pressed', on); $('segb').setAttribute('aria-label', on ? `Looping ${segName(1)}. Tap to stop looping` : 'Loop the bars you pick'); for (const [k, el] of shown) el.classList.toggle('ls', k === n * 8); e.hidden = !on; $('gloop').setAttribute('aria-pressed', on); $('gloop').lastChild.textContent = on ? segName() : 'Loop'; $('gloop').setAttribute('aria-label', on ? `Looping ${segName(1)}. Tap to stop looping` : 'Loop a stretch'); $('gwav').hidden = !on; $('gmap').hidden = on; if (!on) return; const q = ui.seg, k = bw() / steps(), b = Math.min(q.b, segEnd()); e.style.left = GW + q.a * k + 'px'; e.style.width = (b - q.a) * k + 'px'; for (const h of e.querySelectorAll('button')) h.setAttribute('aria-label', (h.dataset.end === 'a' ? 'Start' : 'Stop') + ', ' + segName(1) + '. Arrow keys move it'); }
 function segMove(end, p) {                                     // land on the nearest column line, and keep at least two columns and a fifth of a second between them
   const q = ui.seg, c = Z3() / 3, gap = Math.ceil(Math.max(2 * c, .2 * steps() / (barDur() / speed())) / c) * c, N = steps(), v = Math.round(p / c) * c; if (end === 'a') q.a = clamp(v, 0, Math.max(0, Math.min(q.b, segEnd()) - gap)); else q.b = clamp(v, q.a + gap, segEnd()); drawSeg();
 }
 // Following the play line: if the whole loop fits on the screen, keep it there and don't slide.
 function segStill() { if (!segOn()) return null; const q = ui.seg, k = bw() / steps(), a = q.a * k, b = Math.min(q.b, segEnd()) * k, v = view() - (mine.side ? mine.in[1] : 0), x = $('gs').scrollLeft; return b - a > v + 2 ? null : a >= x - 1 && b <= x + v + 1 ? x : Math.max(0, a - (v - b + a) / 2); }
-$('gloop').onclick = () => segOn() ? segOff() : segStart();
+$('gloop').onclick = $('segb').onclick = () => segOn() ? segOff() : segStart();
 for (const h of $('seg').querySelectorAll('button')) {
   let x = 0, off = 0, raf = 0, on = false; const end = h.dataset.end, put = () => segMove(end, (x - off - $('gs').getBoundingClientRect().left - GW + $('gs').scrollLeft) / bw() * steps());
   const creep = () => { if (!on) return; raf = requestAnimationFrame(creep); const r = $('gs').getBoundingClientRect(), L = r.left + GW + 26, R = r.right - (mine.side ? mine.in[1] : 0) - 26, d = x < L ? x - L : x > R ? x - R : 0; if (d) { $('gs').scrollLeft += clamp(d / 4, -14, 14); put(); } };   // held near the edge, the grid slides along under it
@@ -2664,7 +2770,7 @@ $('shake').addEventListener('click', e => {
   if (x === 'sv') { SH.id = b.dataset.v; audition(SH.id); } if (x === 'sw') { SH.way = +b.dataset.v; feel = jerks(); } if (x) { keepShake(); drawShake(); drawPads(); }
 });
 $('shake').addEventListener('input', e => { if (e.target.id !== 'shs') return; SH.sens = +e.target.value; e.target.parentNode.querySelector('output').textContent = pct(SH.sens); keepShake(); });
-$('padcfg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { S.zones = S.zones ? 0 : 1; toast(S.zones ? 'Tap the middle for loud, the edge for soft.' : 'Every tap is the same strength.'); } else S.padCols = +b.dataset.v; commit(); drawPads(); });
+$('padcfg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { S.zones = S.zones ? 0 : 1; toast(S.zones ? 'Tap the middle for loud, the edge for soft.' : 'Every tap is the same strength.'); } else if (+b.dataset.v) S.padCols = +b.dataset.v; else return; commit(); drawPads(); });
 const waitText = () => (mine.wait / 1000).toFixed(2) + ' s';
 function tryRoll() {                                          // a short roll on the last pad you played, to hear what the dial does
   if (E.on || FT.on || ctx.state !== 'running') return; const id = lane(ui.nid) ? ui.nid : (rack()[0] || {}).id; if (!id) return; ready(); const z = S.roll && S.roll < 12 ? S.roll : 8, gap = z / 48 * quarter(), t0 = ctx.currentTime + .05; delete HELD[id]; const many = 48 / z * 2 + 1; for (let i = 0; i < many; i++) { const at = i * z % 48, [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: at === 0 ? 2 : at === 24 ? 1 : 0, exact: true, k: i, len: many }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); }
