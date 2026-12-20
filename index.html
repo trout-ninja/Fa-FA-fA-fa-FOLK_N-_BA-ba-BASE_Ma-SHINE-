@@ -258,6 +258,7 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 /* how new hits land, in a voice's window */
 .hits{display:grid;gap:5px}.hits>span{font:600 18px/1.1 "Barlow Condensed","Avenir Next Condensed","Arial Narrow",sans-serif}.hits .seg button,details .seg [data-mk]{padding:0 4px}details .seg{margin:0 14px 12px}details .sls{margin:0 14px 12px}
 @media(max-height:480px) and (min-width:560px){#pbar button{min-height:40px}}
+#partsv{width:100%;height:84px;display:block;border-radius:8px;background:#0004;touch-action:manipulation}.prt li{flex-wrap:wrap;padding-left:8px}.prt li>i{width:12px;align-self:stretch;min-height:44px;border-radius:5px;background:var(--c);flex:none}.prt li.on{box-shadow:0 0 0 2px var(--hoop)}.prt li>button{flex:none;padding:0 10px}.prt li>div:not(.ed){flex:1 1 96px;min-width:0}.prt .ed{flex:1 0 100%;display:grid;gap:10px;padding:6px 4px 6px 0}.prt .ed button,#partfix button{padding:0 8px}#partfix .in{display:grid;gap:10px;padding:0 14px 14px}#partfix .seg{margin:0}#parts .foot{position:sticky;bottom:0;margin:0 -14px -14px;padding:12px 14px calc(14px + env(safe-area-inset-bottom,0px));display:grid;gap:8px;background:linear-gradient(#24160c00,#24160c 14px)}#parts .foot p{margin:0}#partsb{width:100%}
 </style>
 </head>
 <body>
@@ -312,6 +313,7 @@ details.card{padding:0;gap:0;display:block}details.card>summary{display:flex;ali
 <dialog id="d-voice"><div class="sh" id="voice"></div></dialog>
 <dialog id="d-menu"><div class="sh" id="menub"></div></dialog>
 <dialog id="d-home"><div class="sh" id="home"></div></dialog>
+<dialog id="d-parts" aria-label="Parts of the song"><div class="sh" id="parts"></div></dialog>
 <dialog id="d-start"><div class="sh" id="startb"></div></dialog>
 <dialog id="d-own"><div class="sh" id="ownb"></div></dialog>
 <dialog id="d-pick"><div class="sh" id="pickb"></div></dialog>

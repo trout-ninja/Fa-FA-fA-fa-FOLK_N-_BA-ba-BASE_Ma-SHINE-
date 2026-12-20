@@ -1,7 +1,7 @@
 // app.js: state, audio engine, screens, saving.
 'use strict';
 {
-const { LANES: BASE, render, impulse, stretch, findTempo, findKey, findNote } = SYN;
+const { LANES: BASE, render, impulse, stretch, findTempo, findKey, findNote, hearSong, beatLine, findOnes, lineUp, findParts, likeParts } = SYN;
 const $ = id => document.getElementById(id), esc = s => String(s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), num = (v, d, a, b) => Number.isFinite(+v) && v !== null && v !== '' ? clamp(+v, a, b) : d;
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
@@ -55,7 +55,7 @@ function unseat(list, id) { const j = list.indexOf(id); if (j < 0) return; if (l
 // That puts 48 exact places in a 1/4 note: every 1/64 and every triplet down to 1/32.
 // steps are 1/64 notes; beat = steps per beat (24 when the beat is a dotted quarter)
 const SIGS = { '2/4': [32, 16], '3/4': [48, 16], '4/4': [64, 16], '5/4': [80, 16], '6/4': [96, 16], '6/8': [48, 24], '7/8': [56, 16], '9/8': [72, 24], '12/8': [96, 24] };
-const BAR = 128, MAXP = 300, MAXL = 12, PC = ['#f0e2c4', '#e0ab48', '#86b4c4', '#dc9c98', '#93bf9c', '#de8a52', '#c3a6dc', '#c4ad86'], col = k => PC[k % PC.length];
+const BAR = 128, MAXP = 300, MAXL = 12, PC = ['#f0e2c4', '#e0ab48', '#86b4c4', '#dc9c98', '#93bf9c', '#de8a52', '#c3a6dc', '#c4ad86', '#b9d56f', '#7cc9c0', '#f2c9b0', '#9db0ea', '#e6d957', '#d9768c'], col = k => PC[k % PC.length];
 const lab = i => i < 26 ? String.fromCharCode(65 + i) : String.fromCharCode(64 + Math.floor(i / 26)) + String.fromCharCode(65 + i % 26);   // A to Z, then AA, AB: a section's letter is its place in the song
 // grooves: each string covers the groove's bars evenly. x hit, X accent, o soft, f flam
 const PORCH = ['Train beat', 'Folk waltz', 'Porch stomp', 'Spoon jig', 'Bones reel', 'Stomp, stomp, clap', 'Folk N’ Bass'], GROOVES = [
@@ -136,7 +136,7 @@ const OKID = /^[a-z0-9][\w-]{0,39}$/i;
 function cleanPat(q, i, list = BASE) {
   const bars = num(q.bars, 4, 1, MAXL) | 0, hits = {};
   for (const l of list) { const h = q.hits && q.hits[l.id]; if (!h) continue; const t = {}; for (const k in h) { const n = +k; if (n >= 0 && n < bars * BAR && Array.isArray(h[k])) t[n | 0] = cleanHit(h[k]); } if (Object.keys(t).length) hits[l.id] = t; }
-  return { id: OKID.test(q.id) ? q.id : uid(), g: OKID.test(q.g) ? q.g : uid(), k: num(q.k, i % PC.length, 0, 99) | 0, name: String(q.name || '').slice(0, 40), bars, hits };
+  return { id: OKID.test(q.id) ? q.id : uid(), g: OKID.test(q.g) ? q.g : uid(), k: num(q.k, i % PC.length, 0, 99) | 0, name: String(q.name || '').slice(0, 40), bars, hits, ...(q.fit ? { fit: 1 } : {}) };
 }
 // Beats saved before the grid became one long song kept patterns and a separate playing order. Lay that order out as sections that play the same.
 function unroll(o) {
@@ -176,6 +176,7 @@ function sane(o) {                                            // rebuild state f
     const m = Array.isArray(o.song.map) ? o.song.map.slice(0, 4000).map(Number) : null;
     const dur = num(o.song.dur, 1, .1, 36000);
     s.song = { name: String(o.song.name || 'Song').slice(0, 200), key: String(o.song.key).slice(0, 80), dur, off: num(o.song.off, 0, -60, 36000), vol: num(o.song.vol, .85, 0, 1.5), mute: o.song.mute ? 1 : 0, map: m && m.length > 2 && m.every((t, i) => Number.isFinite(t) && (!i || t > m[i - 1])) ? m : null };
+    if (s.song.map && o.song.heard) s.song.heard = 1;   // the bar lines were found by listening, not tapped
     const pins = cleanPins(o.song.pins, dur);
     if (pins.length) s.song.pins = pins;
   }
@@ -498,8 +499,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && E.
 // ---------- worker for the heavy song maths ----------
 let wk, jobs = {}, jid = 0;
 function job(m, tr) {
-  if (wk === undefined) try { wk = new Worker(URL.createObjectURL(new Blob(['const stretch=' + stretch + ';const findTempo=' + findTempo + ';const findKey=' + findKey + ';onmessage=e=>{const m=e.data;if(m.k==="st"){const o=stretch(m.ch,m.sr,m.r);postMessage({id:m.id,o},o.map(x=>x.buffer))}else postMessage({id:m.id,o:m.k==="key"?findKey(m.x,m.sr):findTempo(m.x,m.sr)})}'], { type: 'text/javascript' }))); wk.onmessage = e => { jobs[e.data.id](e.data.o); delete jobs[e.data.id]; }; wk.onerror = () => { wk = null; for (const i in jobs) jobs[i](null); jobs = {}; }; } catch (e) { wk = null; }
-  if (!wk) return new Promise(r => setTimeout(() => r(m.k === 'st' ? stretch(m.ch, m.sr, m.r) : m.k === 'key' ? findKey(m.x, m.sr) : findTempo(m.x, m.sr)), 30));
+  if (wk === undefined) try { wk = new Worker(URL.createObjectURL(new Blob(['const stretch=' + stretch + ';const findTempo=' + findTempo + ';const findKey=' + findKey + ';const hearSong=' + hearSong + ';onmessage=e=>{const m=e.data;if(m.k==="st"){const o=stretch(m.ch,m.sr,m.r);postMessage({id:m.id,o},o.map(x=>x.buffer))}else postMessage({id:m.id,o:m.k==="key"?findKey(m.x,m.sr):m.k==="parts"?{bpm:m.bpm||findTempo(m.x,m.sr).bpm,H:hearSong(m.x,m.sr)}:findTempo(m.x,m.sr)})}'], { type: 'text/javascript' }))); wk.onmessage = e => { jobs[e.data.id](e.data.o); delete jobs[e.data.id]; }; wk.onerror = () => { wk = null; for (const i in jobs) jobs[i](null); jobs = {}; }; } catch (e) { wk = null; }
+  if (!wk) return new Promise(r => setTimeout(() => r(m.k === 'st' ? stretch(m.ch, m.sr, m.r) : m.k === 'key' ? findKey(m.x, m.sr) : m.k === 'parts' ? { bpm: m.bpm || findTempo(m.x, m.sr).bpm, H: hearSong(m.x, m.sr) } : findTempo(m.x, m.sr)), 30));
   return new Promise(r => { const id = ++jid; jobs[id] = r; wk.postMessage({ ...m, id }, tr || []); });
 }
 async function retime() {
@@ -934,7 +935,7 @@ const times = n => n === 0 ? 'plays until you stop it' : n === 1 ? 'plays once' 
 const bpmText = v => (Math.round(v * 100) / 100).toString();
 function drawHead() {
   $('nm').textContent = S.name + (dirty && !C.id ? ' •' : ''); drawWho(); $('undo').disabled = !undo.length; $('redo').disabled = !redo.length; if (document.activeElement !== $('bpm')) { const e = $('bpm'), v = bpmText(S.bpm); e.value = v; e.style.fontSize = ''; const w = e.clientWidth / (v.replace('.', '').length * .64 + (v.includes('.') ? .34 : 0)); if (w < parseFloat(getComputedStyle(e).fontSize)) e.style.fontSize = Math.max(16, Math.floor(w)) + 'px'; }
-  const r = hasSong() ? S.speed : 1; $('bl').textContent = hasSong() && S.song.map ? 'BPM from your taps' : r !== 1 ? 'BPM, sounding at ' + bpmText(Math.round(S.bpm * r * 10) / 10) : beat() === 24 ? 'BPM, dotted quarter' : 'BPM'; const lp = S.loop ? S.pats.findIndex(p => p.id === S.loop) : -1; $('loop').textContent = lp < 0 ? 'Loop ' + lab(cur()) : 'Looping ' + lab(lp); $('loop').setAttribute('aria-pressed', lp >= 0); const rp = lp < 0 ? S.rep.song : S.rep.beat; $('repn').textContent = rp ? rp + '×' : '∞'; $('rep').setAttribute('aria-label', 'Repeat: ' + times(rp)); $('sig').value = S.sig; $('click').setAttribute('aria-pressed', ui.click);
+  const r = hasSong() ? S.speed : 1; $('bl').textContent = hasSong() && S.song.map ? S.song.heard ? 'BPM from song' : 'BPM from your taps' : r !== 1 ? 'BPM, sounding at ' + bpmText(Math.round(S.bpm * r * 10) / 10) : beat() === 24 ? 'BPM, dotted quarter' : 'BPM'; const lp = S.loop ? S.pats.findIndex(p => p.id === S.loop) : -1; $('loop').textContent = lp < 0 ? 'Loop ' + lab(cur()) : 'Looping ' + lab(lp); $('loop').setAttribute('aria-pressed', lp >= 0); const rp = lp < 0 ? S.rep.song : S.rep.beat; $('repn').textContent = rp ? rp + '×' : '∞'; $('rep').setAttribute('aria-label', 'Repeat: ' + times(rp)); $('sig').value = S.sig; $('click').setAttribute('aria-pressed', ui.click);
 }
 function drawPats() {
   const el = $('pats'), x = el.scrollLeft, c = cur(); el.innerHTML = S.pats.map((p, i) => `<button data-i="${i}" style="--c:${col(p.k)}" class="${i === c ? 'on' : ''}" aria-pressed="${i === c}" aria-label="Section ${lab(i)} ${esc(p.name)}${i === c ? ', tap for its settings' : ''}"><i${count(p) ? '' : ' class="e"'}></i>${lab(i)}${i === c && p.name ? ' ' + esc(p.name) : ''}${C.who.filter(w => w.sec === p.id).map(w => `<em style="background:${w.color}">${esc(w.ini)}</em>`).join('')}</button>`).join('');
@@ -1066,7 +1067,7 @@ function drawSong() {
     h += `<div class="card"><div class="r"><h3 class="x" style="overflow-wrap:anywhere">${esc(song.name)}</h3><button id="load1x">Change</button></div><div class="sl"><span id="stm">0:00.0</span><output>${clock(audio.buf.duration)}</output><input type="range" id="seek" min="0" max="${audio.buf.duration}" step="0.05" value="${ui.pos}" aria-label="Song position"></div><div class="r"><button id="sp" class="x go">${E.on ? 'Pause' : 'Play'}</button><button id="smute" aria-pressed="${!!song.mute}">Mute song</button></div>${slide('Song volume', 'song.vol', 0, 1.5, .01)}</div>`;
     h += `<div class="card"><h3>Line up the beat</h3>`;
     if (ui.hint === 'busy') h += '<p>Listening for the tempo…</p>'; else if (ui.hint && !song.map) h += `<p>Sounds like about ${ui.hint.bpm} BPM. A guess, so check it with the metronome up top.</p><div class="r"><button data-h="1" class="x">Use ${ui.hint.bpm}</button><button data-h=".5">${bpmText(Math.round(ui.hint.bpm * 5) / 10)}</button><button data-h="2">${bpmText(Math.round(ui.hint.bpm * 20) / 10)}</button></div>`;
-    if (song.map) h += `<p>The grid follows your taps over ${song.map.length} bars, averaging ${bpmText(Math.round(S.bpm * 10) / 10)} BPM.</p><div class="r"><button id="retap" class="x">Tap again</button><button id="untap" class="x">Use a steady tempo</button></div>`;
+    if (song.map) h += `<p>${song.heard ? 'The grid follows the recording, bar by bar,' : 'The grid follows your taps'} over ${song.map.length} bars, averaging ${bpmText(Math.round(S.bpm * 10) / 10)} BPM.</p><div class="r"><button id="retap" class="x">${song.heard ? 'Tap along instead' : 'Tap again'}</button><button id="untap" class="x">Use a steady tempo</button></div>`;
     else h += `<p>Set the BPM up top, then put bar 1 where the first bar starts. If the recording has no click track, tap along so the grid follows you.</p><div class="r"><button id="one" class="x">Bar 1 starts here</button><button id="retap" class="x">Tap along</button></div>`;
     h += `<div class="sl"><span>Bar 1</span><output id="offo">${offText()}</output></div><div class="r">${[[-1, '− beat'], [-.02, '−20 ms'], [-.005, '−5'], [.005, '+5'], [.02, '+20 ms'], [1, '+ beat']].map(([v, n]) => `<button class="x" style="padding:0 4px" data-n="${v}">${n}</button>`).join('')}</div></div>`;
     h += `<div class="card"><h3>Downbeat pins</h3><p>${song.pins && song.pins.length ? song.pins.length + (song.pins.length === 1 ? ' bar is' : ' bars are') + ' pinned to the recording.' : 'Place a bar line directly on a strum or drum hit.'}</p><button id="editpins">Edit downbeat pins</button></div>`;
@@ -1086,10 +1087,11 @@ function secsHTML(have) {
   return `<div class="card"><div class="r"><h3 class="x">Sections</h3><span class="num">${plural(n)}</span></div><p>They play left to right with no gap. Tap one to move, copy, resize or delete it.</p>
   <div class="chain">${S.pats.map((p, i) => `<button data-sec="${p.id}" style="--c:${col(p.k)}" aria-label="Section ${lab(i)} ${esc(p.name)}, ${plural(p.bars)}"><b>${lab(i)}</b>${p.name ? esc(p.name) + ' · ' : ''}${p.bars}</button>`).join('')}</div>
   <div class="r"><button id="addnew" class="x go">New section</button><button id="repo" class="x">Repeat some bars</button></div><button id="mapo">See the whole song</button>
-  ${have && n < m ? `<p>Your drums cover ${n} of the recording’s ${plural(m)}.</p><button id="fillout">Repeat ${lab(S.pats.length - 1)} to the end of the recording</button>${S.pats.length > 1 ? `<button id="fillall">Repeat the whole song, A to ${lab(S.pats.length - 1)}, to the end</button>` : ''}` : ''}
+  ${have ? '<button id="partsb" class="tall">Break the song into parts<small>Listens for where the song changes, then lays a section over each part.</small></button>' : ''}
+  ${have && n < m && !S.pats[S.pats.length - 1].fit ? `<p>Your drums cover ${n} of the recording’s ${plural(m)}.</p><button id="fillout">Repeat ${lab(S.pats.length - 1)} to the end of the recording</button>${S.pats.length > 1 ? `<button id="fillall">Repeat the whole song, A to ${lab(S.pats.length - 1)}, to the end</button>` : ''}` : ''}
   ${S.park.length ? `<h3>Not in the song</h3><p>You made these before the grid became one long song.</p><ul class="lib">${S.park.map(p => `<li><div><strong>${esc(p.name || 'No name')}</strong><small>${plural(p.bars)}</small></div><button data-pa="${p.id}">Add to the end</button><button data-pd="${p.id}">Delete</button></li>`).join('')}</ul>` : ''}</div>`;
 }
-const offText = () => S.song.pins && S.song.pins.length ? 'at ' + barF(0).toFixed(3) + ' s' : S.song.map ? 'taps moved ' + (S.song.off >= 0 ? '+' : '') + Math.round(S.song.off * 1000) + ' ms' : 'at ' + S.song.off.toFixed(3) + ' s';
+const offText = () => S.song.pins && S.song.pins.length ? 'at ' + barF(0).toFixed(3) + ' s' : S.song.map ? (S.song.heard ? 'bars' : 'taps') + ' moved ' + (S.song.off >= 0 ? '+' : '') + Math.round(S.song.off * 1000) + ' ms' : 'at ' + S.song.off.toFixed(3) + ' s';
 function drawSpeed(busy) { const n = $('spn'); if (n) n.textContent = busy || 'Slows or speeds up the song and the beat together.'; drawHead(); }
 function paintPos() { const s = $('seek'); if (s && !ui.seeking) { s.value = ui.pos; s.style.setProperty('--f', (ui.pos / s.max * 100).toFixed(2) + '%'); } const t = $('stm'); if (t) { const b = barAt(ui.pos); t.textContent = clock(ui.pos) + (b >= 0 ? ' · bar ' + (b + 1) : ' · before bar 1'); } }
 function drawAll() { drawHead(); drawPats(); drawGrid(); drawMix(); drawPads(); drawSong(); if ($('d-voice').open) { if (lane(ui.lane)) drawVoice(); else $('d-voice').close(); } if ($('d-home').open) drawHome(); fetchOwn(); }
@@ -1215,6 +1217,88 @@ function drawHome() {
 $('home').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, box = b.parentNode.dataset.box, h = S.home; if (d.a === 'close') { $('d-home').close(); return; } if (d.a === 'find') { findHome().then(ok => { if (ok) hearHome(); }); return; } if (d.a === 'hear') { hearHome(); return; }
   if (d.k) { const [n, m] = d.k.split(',').map(Number); setHome(n, m); return; } if (box === 'hn') { setHome(+d.v, h ? h.m : 0); return; } if (box === 'hm') { setHome(h.n, +d.v); return; } if (d.tune) { const f = fitOf(d.tune); if (f) tuneTo(d.tune, f.best); return; } if (d.play) audition(d.play);
+});
+
+// ---------- breaking the song into parts ----------
+// The worker listens once. Everything after that is quick sums over what it heard, so every choice in the box redraws at once. Nothing touches the beat until "Put it on the grid".
+const PT = { on: 0 }, PVW = { src: null, id: -1 }, PNAMES = ['Intro', 'Verse', 'Build', 'Chorus', 'Drop', 'Break', 'Bridge', 'End'], beatsIn = s => SIGS[s][0] / SIGS[s][1];
+async function openParts() {
+  if (!hasSong()) return; if (audio.buf.duration > 1200) { toast('That recording is over 20 minutes long, which is more than it can listen to at once.', 4200); return; } const a = audio; stop(); Object.assign(PT, { on: 1, mult: 1, shift: 0, more: 0, sel: -1, sig: S.sig, keep: !!(S.song.map || S.song.pins && S.song.pins.length) || beatsIn(S.sig) % 1 !== 0, parts: null, bad: 0, open: 0 });
+  if (PT.key !== a.key || !PT.H) { PT.key = a.key; PT.H = null; } drawParts(); if (!$('d-parts').open) $('d-parts').showModal(); $('d-parts').scrollTop = 0;
+  if (!PT.H) { let o = null; try { const x = oneEar(a.buf); o = await job({ k: 'parts', x, sr: a.buf.sampleRate, bpm: ui.hint && ui.hint.bpm || 0 }, [x.buffer]); } catch (e) {} if (audio !== a || !$('d-parts').open) { PT.on = 0; return; } if (!o || !o.H) { PT.bad = 1; drawParts(); return; } PT.H = o.H; PT.bpm = o.bpm; }
+  const r = S.bpm / PT.bpm; for (const m of [.5, 2]) if (Math.abs(r / m - 1) < .04) PT.mult = m;   // if you've already set the beat at half or double that speed, count it your way
+  if (!PT.keep) { const T = beatLine(PT.H, PT.bpm * PT.mult), L = [2, 3, 4].map(n => findOnes(PT.H, T, n).lead), n = beatsIn(S.sig), three = L[1] > .25 && L[1] > L[0], blank = !S.pats.some(count); if (blank && three && n % 3) PT.sig = '3/4'; else if (blank && n % 3 === 0 && !three && L[0] > .35) PT.sig = '4/4'; }
+  PT.on = 2; sumParts(); if (!PT.keep && PT.L && S.song.off > 0 && Math.abs(S.bpm / (PT.bpm * PT.mult) - 1) < .02) { const b = PT.L.beat, t = PT.L.t.reduce((p, v) => Math.abs(v - S.song.off) < Math.abs(p - S.song.off) ? v : p), s = Math.round((S.song.off - t) / b); if (s && Math.abs(t + s * b - S.song.off) < b * .35) { PT.shift = s; sumParts(); } }   // and if you've put bar 1 somewhere, start bars where you do
+  drawParts();
+}
+function sumParts() {                                          // bar lines, then cuts, then which ones sound alike
+  const H = PT.H, nb = beatsIn(PT.sig); PT.L = null; PT.parts = null; PT.sel = -1; hushPart();
+  if (PT.keep) { const t = []; for (let i = 0; i < 4000; i++) { const v = barF(i); if (v >= H.end - barDur() * .3) break; t.push(v); } if (t.length > 2) PT.L = { t, end: H.end, beat: (hasSong() && S.song.map ? mapDur() : barDur()) / beatsIn(S.sig), bar: S.song.map ? mapDur() : barDur() }; }
+  else if (nb % 1 === 0) { const T = beatLine(H, PT.bpm * PT.mult); if (T.length > nb * 4) PT.L = lineUp(H, T, findOnes(H, T, nb).ones.map(i => i + PT.shift), nb); }
+  if (!PT.L) return; const F = findParts(H, PT.L, PT.more); PT.F = F; PT.parts = likeParts(F.parts, F); PT.names = []; nameParts();
+}
+function nameParts() {                                         // until you name them: how loud each kind is beside the rest of the song
+  const by = {}; for (const p of PT.parts) { const q = by[p.f] || (by[p.f] = { n: 0, s: 0, stop: p.stop }); q.n += p.b - p.a; q.s += p.db * (p.b - p.a); } const ids = Object.keys(by).sort((a, b) => a - b), v = ids.filter(f => !by[f].stop).map(f => by[f].s / by[f].n), lo = Math.min(...v), hi = Math.max(...v), tier = f => { if (by[f].stop) return 'Stop'; if (hi - lo < 3) return 'Part'; const x = (by[f].s / by[f].n - lo) / (hi - lo); return x < .35 ? 'Quiet' : x > .7 ? 'Loud' : 'Middle'; }, all = {}, no = {};
+  for (const f of ids) { const t = tier(f); all[t] = (all[t] || 0) + 1; } for (const f of ids) { const t = tier(f); no[t] = (no[t] || 0) + 1; PT.names[f] = all[t] > 1 ? t + ' ' + no[t] : t; }
+}
+const partTime = i => { const v = PT.L.t[i]; return Math.floor(v / 60) + ':' + String(Math.floor(v % 60)).padStart(2, '0'); }, partBars = p => p.b - p.a;
+function inSections(n) { const o = []; while (n > MAXL) { o.push(8); n -= 8; } o.push(n); return o; }   // a section holds 12 bars at most, so a long part becomes a few in a row
+function carried() {                                           // which old bar each new bar takes its squares from, and how many squares have nowhere to go
+  const L = PT.L, n = L.t.length, old = nbars(), timed = PT.keep || !!S.song.map || !!(S.song.pins && S.song.pins.length) || Math.abs(barDur() / L.bar - 1) < .03, seen = new Set, from = L.t.map((t, i) => { const b = PT.keep ? i : timed ? barAt(t + L.bar / 2) : i; if (b < 0 || b >= old || seen.has(b)) return -1; seen.add(b); return b; });
+  let lost = 0; S.pats.forEach((p, i) => { const st = lay().st[i]; for (const id in p.hits) for (const k in p.hits[id]) if (!seen.has(st + Math.floor(k / BAR))) lost++; }); return { from, lost, any: S.pats.some(count) };
+}
+function drawParts() {
+  const y = $('d-parts').scrollTop, box = $('parts'), head = `<div class="r"><h2 class="x">Parts of the song</h2><button data-a="close">Cancel</button></div>`; if (PT.bad) { box.innerHTML = head + '<p>There was no sound in that recording to go on.</p>'; return; }
+  if (PT.on !== 2) { box.innerHTML = head + '<div class="card" role="status"><h3>Listening to your song…</h3><p>A few seconds for a full-length one.</p></div>'; return; }
+  const P = PT.parts, L = PT.L, sig = PT.sig, more = `<details class="card" ${PT.open ? 'open' : ''} id="partfix"><summary><h3>Fix the bar lines</h3></summary><div class="in"><p>Tap Hear it on any part. The high click should land on the “one” of every bar.</p>
+  <div class="seg" data-box="pk" aria-label="Whose bar lines"><button data-v="0" aria-pressed="${!PT.keep}" ${beatsIn(sig) % 1 ? 'disabled' : ''}>Let it find them</button><button data-v="1" aria-pressed="${!!PT.keep}">Use mine</button></div>${PT.keep ? `<p>It’s going by ${S.song.map ? 'the bar lines already on this song' : S.song.pins && S.song.pins.length ? 'your pinned bars' : `your ${bpmText(Math.round(S.bpm * 10) / 10)} BPM and your bar 1`}.</p>` : `<p>Move the “one”</p><div class="r"><button data-a="er" class="x">A beat earlier</button><button data-a="la" class="x">A beat later</button></div><p>How many bars</p><div class="r"><button data-a="half" class="x">Half as many</button><button data-a="twice" class="x">Twice as many</button></div><p>Beats to a bar</p>${chips('ps', [...new Set(['3/4', '4/4', '6/8', ...(beatsIn(S.sig) % 1 ? [] : [S.sig])])].map(s => [s, s]), sig)}`}</div></details>`;
+  if (!P) { PT.open = 1; box.innerHTML = head + `<p>It couldn’t find a steady enough beat to draw bars on. Tap along on the Song tab first, then choose Use mine here.</p>` + more.replace('<details class="card" ', '<details class="card" open '); return; }
+  const q = carried(), secs = P.reduce((s, p) => s + inSections(partBars(p)).length, 0), kinds = new Set(P.map(p => p.f)).size, odd = sig !== S.sig, rate = beatsIn(PT.keep ? S.sig : sig) * 60 / median(L.t.slice(1).map((v, i) => v - L.t[i])), row = (p, i) => {
+    const on = PT.sel === i, alike = P.filter(o => o.f === p.f).length, nm = PT.names[p.f]; return `<li class="${on ? 'on' : ''}" data-i="${i}"><i style="--c:${col(p.f)}"></i><div><strong>${esc(nm)}</strong><small>${partTime(p.a)} · ${plural(partBars(p))}</small></div><button data-hear="${i}" aria-label="Hear where ${esc(nm)} starts, at ${partTime(p.a)}">${PVW.id === i ? 'Stop' : 'Hear it'}</button><button data-sel="${i}" aria-expanded="${on}" aria-label="Change ${esc(nm)} at ${partTime(p.a)}">${on ? 'Done' : 'Change'}</button>
+    ${on ? `<div class="ed"><label class="sl"><span>${alike > 1 ? `Name for all ${alike} that sound like it` : 'Name'}</span><output></output><input type="text" id="partn" maxlength="30" value="${esc(nm)}" style="grid-column:1/-1"></label><div class="chips" data-box="pn">${PNAMES.map(v => `<button data-v="${v}" aria-pressed="${nm === v}">${v}</button>`).join('')}</div>${alike > 1 ? '<button data-a="own">This one’s different</button>' : ''}
+    <div class="r"><button data-a="left" class="x" ${i && partBars(P[i - 1]) > 1 ? '' : 'disabled'}>Start a bar earlier</button><button data-a="right" class="x" ${i && partBars(p) > 1 ? '' : 'disabled'}>A bar later</button></div><div class="r"><button data-a="join" class="x" ${i ? '' : 'disabled'}>Join to the one before</button><button data-a="split" class="x" ${partBars(p) > 1 ? '' : 'disabled'}>Split in two</button></div></div>` : ''}</li>`; };
+  box.innerHTML = head + `<p><b>${P.length} ${P.length === 1 ? 'part' : 'parts'}</b> over ${plural(L.t.length)}, about ${bpmText(Math.round(rate * 10) / 10)} BPM in ${sig}. ${kinds < P.length ? 'Parts with the same name sound alike. ' : ''}It’s a best guess, so listen before you use it.</p><canvas id="partsv" aria-hidden="true"></canvas>
+  <div class="r"><button data-a="less" class="x" ${PT.more <= -3 ? 'disabled' : ''}>Fewer parts</button><button data-a="more" class="x" ${PT.more >= 3 ? 'disabled' : ''}>More parts</button></div>${more}<ul class="lib prt">${P.map(row).join('')}</ul>
+  <div class="foot">${odd ? `<p>This changes your beat from ${S.sig} to ${sig}.</p>` : ''}${q.any ? `<p>${q.lost ? `${q.lost} of your squares ${q.lost === 1 ? 'falls' : 'fall'} outside these bars and would go.` : 'The squares you’ve filled stay on their bars.'}</p>` : ''}<button data-a="go" class="go">Put ${secs === P.length ? `${P.length === 1 ? 'it' : `all ${P.length}`}` : 'them'} on the grid</button></div>`;
+  $('d-parts').scrollTop = y; drawStrip();
+}
+function drawStrip() {                                         // every bar of the song as a column: as tall as it's loud, in its part's color
+  const cv = $('partsv'); if (!cv || !PT.F) return; const w = cv.clientWidth, h = cv.clientHeight, r = Math.min(3, devicePixelRatio || 1), g = cv.getContext('2d'), n = PT.L.t.length; cv.width = w * r; cv.height = h * r; g.scale(r, r); const bw = w / n;
+  PT.parts.forEach((p, i) => { g.globalAlpha = PT.sel < 0 || PT.sel === i ? 1 : .4; g.fillStyle = col(p.f); for (let b = p.a; b < p.b; b++) { const k = p.stop ? .04 : clamp((PT.F.rows[b][0] - PT.F.top + 16) / 16, .06, 1); g.fillRect(b * bw, h - 8 - k * (h - 14), Math.max(.6, bw - (bw > 3 ? .6 : 0)), k * (h - 14)); } g.fillRect(p.a * bw + .5, h - 5, Math.max(1, (p.b - p.a) * bw - 1), 5); });
+}
+function hushPart() { if (PVW.src) { try { PVW.gain.gain.setTargetAtTime(0, ctx.currentTime, .01); PVW.src.stop(ctx.currentTime + .06); } catch (e) {} for (const s of PVW.clk) try { s.stop(); } catch (e) {} } PVW.src = null; PVW.id = -1; }
+async function hearPart(i) {                                   // a couple of bars of run-up, then four of the part itself, with a click on every beat
+  if (PVW.id === i) { hushPart(); drawParts(); return; } hushPart(); if (!await unlock() || !hasSong() || !$('d-parts').open || !PT.parts || !PT.parts[i]) return; const L = PT.L, p = PT.parts[i], end = k => k < L.t.length ? L.t[k] : L.t[L.t.length - 1] + (k - L.t.length + 1) * L.bar, a = Math.max(0, p.a - (L.bar < 1.7 ? 2 : 1)), z = p.a + 4, t0 = Math.max(0, end(a) - .06), t1 = Math.min(audio.buf.duration, end(z)), now = ctx.currentTime + .05, src = ctx.createBufferSource(), gain = ctx.createGain(), nb = Math.max(1, Math.round(beatsIn(PT.keep ? S.sig : PT.sig))), clk = [];
+  src.buffer = audio.buf; gain.gain.value = .75; src.connect(gain); gain.connect(ready().sd); src.start(now, t0, t1 - t0); for (let k = a; k < z; k++) for (let b = 0; b < nb; b++) { const t = end(k) + (end(k + 1) - end(k)) * b / nb; if (t < t1 - .02) clk.push(tick1({ c: ctx, clk: gain }, now + t - t0, !b)); }
+  Object.assign(PVW, { src, gain, clk, id: i }); src.onended = () => { if (PVW.src === src) { PVW.src = null; PVW.id = -1; if ($('d-parts').open && PT.parts) { const b = box1(i); if (b) b.textContent = 'Hear it'; } } gain.disconnect(); }; const y = document.activeElement; drawParts(); if (y && y.dataset && y.dataset.hear) { const b = box1(i); if (b) b.focus({ preventScroll: true }); }
+}
+const box1 = i => $('parts').querySelector(`[data-hear="${i}"]`);
+function callPart(i, name) {                                   // one name is one kind of part, so giving two kinds the same name makes them one
+  const f = PT.parts[i].f, was = PT.names.findIndex((n, k) => k !== f && n && n.toLowerCase() === name.toLowerCase() && PT.parts.some(p => p.f === k)); if (was >= 0) for (const p of PT.parts) { if (p.f === f) p.f = was; } else PT.names[f] = name;
+}
+function putParts() {
+  if (!hasSong() || audio.key !== PT.key || !PT.parts) { $('d-parts').close(); return; } stop(); const L = PT.L, q = carried(), src = q.from.map(b => b < 0 ? null : sliceSec(S.pats[lay().at[b][0]], lay().at[b][1], lay().at[b][1] + 1).hits), g = {}, out = [];
+  for (const p of PT.parts) { let a = p.a; for (const n of inSections(partBars(p))) { const hits = {}; for (let b = 0; b < n; b++) for (const id in src[a + b] || {}) for (const k in src[a + b][id]) (hits[id] || (hits[id] = {}))[b * BAR + +k] = src[a + b][id][k]; out.push({ id: uid(), g: g[p.f] || (g[p.f] = uid()), k: p.f, name: PT.names[p.f], bars: n, hits, fit: 1 }); a += n; } }
+  if (out.length > MAXP) { toast('That’s more parts than one song can hold. Try fewer.', 3600); return; } if (PT.sig !== S.sig) setSig(PT.sig);
+  if (!PT.keep) {                                              // a recording made to a click gets a plain tempo. One that breathes gets a bar line for every bar.
+    const t = L.t, n = t.length, mx = (n - 1) / 2; let my = 0, sxy = 0, sxx = 0; for (const v of t) my += v / n; t.forEach((v, i) => { sxy += (i - mx) * (v - my); sxx += (i - mx) ** 2; }); const d = sxy / sxx, bpm = Math.round(steps() / beat() * 6000 / d) / 100, w = steps() / beat() * 60 / bpm, o = my - mx * w, far = t.map((v, i) => Math.abs(v - o - i * w)).sort((a, b) => a - b), even = far[Math.floor(n * .95)] < .014 && far[n - 1] < .035;
+    delete S.song.pins; S.song.map = even ? null : t.slice(0, 4000); if (even) delete S.song.heard; else S.song.heard = 1; S.song.off = even ? Math.round(o * 10000) / 10000 : 0; S.bpm = even ? bpm : Math.round(steps() / beat() * 6000 / mapDur()) / 100;
+  }
+  S.pats = out; S.loop = null; ui.pos = 0; ui.bar = 0; ui.hold = false; $('d-parts').close(); tab('beat'); $('gs').scrollLeft = 0; changed(); toast(`${out.length} sections are on the grid. Undo brings back the old one.`, 4200);
+}
+$('d-parts').addEventListener('close', () => { hushPart(); PT.on = 0; });
+$('parts').addEventListener('toggle', e => { if (e.target.id === 'partfix') PT.open = e.target.open ? 1 : 0; }, true);
+$('parts').addEventListener('change', e => { if (e.target.id === 'partn') { const v = e.target.value.trim().slice(0, 30); if (v && PT.sel >= 0) callPart(PT.sel, v); drawParts(); } });
+$('parts').addEventListener('click', e => {
+  if (e.target.id === 'partsv' && PT.parts) { const r = e.target.getBoundingClientRect(), b = Math.floor((e.clientX - r.left) / r.width * PT.L.t.length), i = PT.parts.findIndex(p => b >= p.a && b < p.b); if (i >= 0) { PT.sel = i; drawParts(); const l = $('parts').querySelector(`li[data-i="${i}"]`); if (l) l.scrollIntoView({ block: 'center', behavior: 'smooth' }); } return; }
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset, a = d.a, box = b.parentNode.dataset.box, P = PT.parts, i = PT.sel, p = P && P[i]; if (a === 'close') { $('d-parts').close(); return; } if (a === 'go') { putParts(); return; }
+  if (d.hear !== undefined) { hearPart(+d.hear); return; } if (d.sel !== undefined) { PT.sel = PT.sel === +d.sel ? -1 : +d.sel; drawParts(); return; }
+  if (box === 'pn') { callPart(i, d.v); drawParts(); return; } if (box === 'pk') { PT.keep = d.v === '1'; if (PT.keep) PT.sig = S.sig; } if (box === 'ps') { PT.sig = d.v; PT.shift = 0; } if (a === 'er') PT.shift--; if (a === 'la') PT.shift++; if (a === 'less') PT.more -= .75; if (a === 'more') PT.more += .75;
+  if (a === 'half' || a === 'twice') { const m = PT.mult * (a === 'half' ? .5 : 2); if (PT.bpm * m < 30 || PT.bpm * m > 320) { toast('That’s as far as it goes.'); return; } PT.mult = m; PT.shift = 0; }
+  if (['er', 'la', 'half', 'twice', 'less', 'more'].includes(a) || box === 'pk' || box === 'ps') { sumParts(); drawParts(); return; } if (!p) return; hushPart();
+  if (a === 'own') { let n = 2; const was = PT.names[p.f].replace(/ \d+$/, ''), has = v => PT.names.some((q, k) => q === v && P.some(o => o.f === k)); while (has(was + ' ' + n)) n++; p.f = PT.names.length; PT.names.push(was + ' ' + n); }
+  if (a === 'left') { P[i - 1].b--; p.a--; } if (a === 'right') { P[i - 1].b++; p.a++; } if (a === 'join') { P[i - 1].b = p.b; if (partBars(p) > P[i - 1].b - P[i - 1].a - partBars(p)) { P[i - 1].f = p.f; P[i - 1].stop = p.stop; } P.splice(i, 1); PT.sel = i - 1; }
+  if (a === 'split') { const n = partBars(p), m = n > 8 ? Math.round(n / 8) * 4 : Math.max(1, n >> 1); P.splice(i + 1, 0, { ...p, a: p.a + m }); p.b = p.a + m; PT.sel = i + 1; } drawParts();
 });
 
 // ---------- picking, duplicating and deleting voices ----------
@@ -1580,13 +1664,13 @@ function setLen(p, n) { n = clamp(n, 1, MAXL); if (n === p.bars) return; p.hits 
 const lenRow = (n, box) => `<div class="r"><h3 class="x">Length</h3><button data-l="-" aria-label="One bar shorter" ${n < 2 ? 'disabled' : ''}>−</button><span class="num" style="min-width:62px;text-align:center">${plural(n)}</span><button data-l="+" aria-label="One bar longer" ${n >= MAXL ? 'disabled' : ''}>+</button></div>${chips(box, [1, 2, 4, 6, 8, 12].map(x => [x, x]), n)}`;
 function openSec(i) { ui.sec = S.pats[i].id; drawPat(); $('d-pat').showModal(); $('d-pat').scrollTop = 0; }
 function drawPat() {
-  const i = Math.max(0, S.pats.findIndex(p => p.id === ui.sec)), p = S.pats[i], n = S.pats.length, twins = S.pats.map((q, j) => j).filter(j => j !== i && S.pats[j].g === p.g), sigs = [...new Set(GROOVES.map(g => g[0]))].sort((a, b) => (b === S.sig) - (a === S.sig)), T = twins.map(lab), names = T.length > 1 ? T.slice(0, -1).join(', ') + ' and ' + T[T.length - 1] : T[0];
+  const i = Math.max(0, S.pats.findIndex(p => p.id === ui.sec)), p = S.pats[i], n = S.pats.length, twins = S.pats.map((q, j) => j).filter(j => j !== i && S.pats[j].g === p.g), sigs = [...new Set(GROOVES.map(g => g[0]))].sort((a, b) => (b === S.sig) - (a === S.sig)), T = twins.map(lab), names = T.length > 8 ? `the other ${T.length}` : T.length > 1 ? T.slice(0, -1).join(', ') + ' and ' + T[T.length - 1] : T[0];
   $('pat').innerHTML = `<div class="r"><h2 class="x">Section ${lab(i)}</h2><button data-a="close">Done</button></div><label class="sl"><span>Name this section</span><output></output><input type="text" id="pname" maxlength="40" value="${esc(p.name)}" placeholder="Verse, chorus, fill" style="grid-column:1/-1"></label>
   ${n > 1 ? `<div class="r" id="wipes"><button data-a="clear" class="x" ${count(p) ? '' : 'disabled'}>Clear section ${lab(i)}</button><button data-a="wipe" class="x" ${S.pats.some(count) ? '' : 'disabled'}>Clear whole grid</button></div>` : `<button data-a="wipe" ${count(p) ? '' : 'disabled'}>Clear all the squares</button>`}<p>Only the squares go. Your sounds, dials and tempo stay.</p>
   <button data-a="keep" class="go">Save to my sections</button><p>Keeps it, by name, to add to any song. You’ll find it under the + beside the section letters.</p>
   ${lenRow(p.bars, 'len')}<p>Making it longer repeats what’s there. Everything after it moves along.</p>
   <div class="chips"><button data-a="rep">Repeat it</button><button data-a="copy">Copy next to it</button><button data-a="end">Copy to the end</button><button data-a="l" ${i ? '' : 'disabled'}>Move earlier</button><button data-a="r" ${i < n - 1 ? '' : 'disabled'}>Move later</button>${n > 1 ? `<button data-a="del">Delete section ${lab(i)}</button>` : ''}</div>
-  ${T.length ? `<div class="card"><h3>Copies</h3><p>${names} started as ${T.length > 1 ? 'copies' : 'a copy'} of the same section. Each can be changed on its own.</p><button data-a="match">Make ${names} match this one</button></div>` : ''}
+  ${T.length ? `<div class="card"><h3>Copies</h3><p>${p.fit ? `${names[0].toUpperCase() + names.slice(1)} ${T.length > 1 ? 'sound' : 'sounds'} like the same part of the song. Matching repeats this beat through ${T.length > 1 ? 'them' : 'it'} and leaves the lengths alone.` : `${names[0].toUpperCase() + names.slice(1)} started as ${T.length > 1 ? 'copies' : 'a copy'} of the same section. Each can be changed on its own.`}</p><button data-a="match">Make ${names} match this one</button></div>` : ''}
   ${p.bars > 1 ? `<div class="card"><h3>Repeat the start of it</h3><p>Copies the first bars through the rest of the section.</p><div class="chips">${[1, 2, 4, 6].filter(x => x < p.bars).map(x => `<button data-t="${x}">First ${x === 1 ? 'bar' : x + ' bars'}</button>`).join('')}</div></div>` : ''}
   <p>A groove replaces what’s in this section. Undo brings it back.</p>${sigs.map(sg => `<h3>${sg}${sg === S.sig ? '' : ' <span style="color:var(--mut)">switches the whole song</span>'}</h3><div class="chips">${GROOVES.map((g, j) => g[0] === sg ? `<button data-g="${j}">${g[1]}</button>` : '').join('')}</div>`).join('')}`;
 }
@@ -1602,7 +1686,7 @@ $('pat').addEventListener('click', async e => {
   if (a === 'l' || a === 'r') { const j = i + (a === 'l' ? -1 : 1); S.pats[i] = S.pats[j]; S.pats[j] = p; }
   if (a === 'wipe' && S.pats.length > 1 && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = `Clear all ${S.pats.length} sections?`; return; }
   if (a === 'clear' || a === 'wipe') { for (const q of a === 'wipe' ? S.pats : [p]) q.hits = {}; $('d-pat').close(); if (a === 'wipe') changed(); else changed(st()); toast((a === 'clear' ? `Section ${lab(i)} is clear.` : 'The grid is clear.') + ' Undo brings it back.', 3600); return; }
-  if (a === 'match') { for (const q of S.pats) if (q !== p && q.g === p.g) { q.hits = clone(p.hits); q.bars = p.bars; } toast('Done. They all match now.'); }
+  if (a === 'match') { for (const q of S.pats) if (q !== p && q.g === p.g) { if (p.fit && q.fit) q.hits = tile(p.hits, Math.min(p.bars, q.bars), q.bars); else { q.hits = clone(p.hits); q.bars = p.bars; } } toast('Done. They all match now.'); }
   if (a === 'del') { if (S.pats.length > 1) { S.pats.splice(i, 1); $('d-pat').close(); toast(`Section ${lab(i)} deleted. Undo brings it back.`); changed(lay().st[Math.min(i, S.pats.length - 1)]); return; } p.hits = {}; }
   if (d.t) p.hits = tile(p.hits, +d.t, p.bars);
   if (d.g) { const g = GROOVES[+d.g]; useGroove(p, g); ready().apply(); toast(g[1]); }
@@ -1636,7 +1720,7 @@ function drawNew() {
 function openNew() { ui.nl = S.pats[S.pats.length - 1].bars; drawNew(); $('d-new').showModal(); $('d-new').scrollTop = 0; listSecs().then(() => { if ($('d-new').open) drawNew(); }); }
 $('newb').onclick = async e => { const b = e.target.closest('button'); if (!b) return; const d = b.dataset; if (d.sx) { if (!d.sure) { d.sure = 1; b.textContent = 'Sure?'; return; } await dropSec(d.sx); await listSecs(); drawNew(); return; } if (d.su) { $('d-new').close(); useSec(ui.secs.find(x => x.id === d.su)); return; } if (d.l) { ui.nl = clamp(ui.nl + (d.l === '+' ? 1 : -1), 1, MAXL); drawNew(); return; } if (d.v) { ui.nl = +d.v; drawNew(); return; } $('d-new').close(); if (d.a === 'add') { tab('beat'); addEnd(newPat(ui.nl, newColour()), `Section ${lab(S.pats.length)}, ${plural(ui.nl)}, ready to fill`); } if (d.c) { tab('beat'); addEnd(copyOf(S.pats.find(p => p.id === d.c))); } };
 function fillOut(all) { const from = all ? [...S.pats] : S.pats.slice(-1); let need = recBars() - nbars(), i = 0; while (need > 0 && S.pats.length < MAXP) { const q = copyOf(from[i++ % from.length]); setLen(q, Math.min(q.bars, need)); S.pats.push(q); need -= q.bars; } changed(); toast('Drums now run to the end of the recording'); }
-function setSig(v) { const at = hasSong() ? 0 : ui.pos / barDur(); S.sig = v; if (S.song && S.song.map) { S.song.map = null; S.song.off = Math.max(0, S.song.off); } if (!hasSong()) ui.pos = at * barDur(); }
+function setSig(v) { const at = hasSong() ? 0 : ui.pos / barDur(); S.sig = v; if (S.song && S.song.map) { S.song.map = null; delete S.song.heard; S.song.off = Math.max(0, S.song.off); } if (!hasSong()) ui.pos = at * barDur(); }
 
 // ---------- repeating a run of bars ----------
 // Real copies go in after the run, so every pass can still be changed on its own.
@@ -1904,7 +1988,7 @@ $('tapbig').addEventListener('pointerdown', async e => {
   const f = fileAt(heard() - Math.max(0, (performance.now() - e.timeStamp) / 1000)); if (f < 0) return; TP.t.push(f); const n = TP.t.length, d = TP.t.slice(1).map((v, i) => v - TP.t[i]); $('tapbig').textContent = n; $('tapok').disabled = n < 4; if (n > 2) $('tapn').textContent = `${n} bars, about ${bpmText(Math.round(steps() / beat() * 600 / median(d)) / 10)} BPM. Missed one? Keep going, gaps get filled in. Stop any time, and the rest carries on at your average.`;
 });
 $('tapx').onclick = () => { stop(); $('d-tap').close(); };
-$('tapok').onclick = () => { stop(); $('d-tap').close(); S.song.map = fitTaps(TP.t); S.song.off = 0; S.bpm = Math.round(steps() / beat() * 6000 / mapDur()) / 100; ui.pos = 0; commit(); drawAll(); toast('The grid now follows your taps'); };
+$('tapok').onclick = () => { stop(); $('d-tap').close(); S.song.map = fitTaps(TP.t); delete S.song.heard; S.song.off = 0; S.bpm = Math.round(steps() / beat() * 6000 / mapDur()) / 100; ui.pos = 0; commit(); drawAll(); toast('The grid now follows your taps'); };
 $('d-tap').addEventListener('close', () => { if (E.tap) stop(); });
 function fitTaps(t) {                                         // drop doubles, fill gaps, then iron out finger jitter over 5 bars
   const md = median(t.slice(1).map((v, i) => v - t[i])), a = [t[0]]; for (let i = 1; i < t.length; i++) { const g = t[i] - a[a.length - 1]; if (g < md * .5) continue; const k = Math.max(1, Math.round(g / md)), b = a[a.length - 1]; for (let j = 1; j <= k; j++) a.push(b + g * j / k); }
@@ -1958,7 +2042,7 @@ document.addEventListener('visibilitychange', () => { if (document.hidden && K.o
 
 // ---------- controls ----------
 function setBpm(v) {
-  v = clamp(Math.round(v * 100) / 100, 20, 400); if (!Number.isFinite(v) || v === S.bpm) { drawHead(); return; } if (hasSong() && S.song.map) { toast('The grid is following your taps. Switch to a steady tempo in Song first.'); drawHead(); return; }
+  v = clamp(Math.round(v * 100) / 100, 20, 400); if (!Number.isFinite(v) || v === S.bpm) { drawHead(); return; } if (hasSong() && S.song.map) { toast(`The grid is following ${S.song.heard ? 'the recording, bar by bar' : 'your taps'}. Switch to a steady tempo in Song first.`); drawHead(); return; }
   const free = !hasSong(), at = free ? (E.on ? fileAt(Math.max(E.T, heard())) : ui.pos) / barDur() : 0; S.bpm = v; if (G) G.apply(); if (free) jump(at * barDur(), true); drawHead(); if (!free) { clearTimeout(setBpm.t); setBpm.t = setTimeout(() => { drawGrid(); drawSong(); }, 150); }
 }
 let hold; function rep(b, d) { const go = () => setBpm(S.bpm + d * (rep.n++ > 12 ? 1 : .1)); b.addEventListener('pointerdown', e => { e.preventDefault(); rep.n = 0; setBpm(d > 0 ? Math.floor(S.bpm * 2 + 1.001) / 2 : Math.ceil(S.bpm * 2 - 1.001) / 2); hold = setTimeout(() => { hold = setInterval(go, 70); }, 420); }); for (const x of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(x, () => { clearTimeout(hold); clearInterval(hold); commit(); }); b.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); e.stopPropagation(); setBpm(S.bpm + d * .5); commit(); } }); }
@@ -2414,7 +2498,7 @@ $('song').addEventListener('click', e => {
     }).catch(() => toast('Couldn’t load the example guitar.')).finally(() => { b.disabled = false; });
     return;
   }
-  if (b.id === 'editpins') { openPins(); return; } if (b.id === 'homeb') { openHome(); if (!S.home && hasSong()) findHome(); return; }
+  if (b.id === 'editpins') { openPins(); return; } if (b.id === 'partsb') { openParts(); return; } if (b.id === 'homeb') { openHome(); if (!S.home && hasSong()) findHome(); return; }
   if (b.id === 'sp') { go(); return; }
   if (b.id === 'smute') { s.mute = s.mute ? 0 : 1; b.setAttribute('aria-pressed', !!s.mute); ready().apply(); commit(); return; }
   if (d.h) { S.bpm = ui.hint.bpm * +d.h; s.off = ui.hint.off; commit(); drawAll(); toast('BPM set. If beat 1 lands wrong, move bar 1 by a beat.'); return; }
@@ -2427,7 +2511,7 @@ $('song').addEventListener('click', e => {
     s.pins = [{bar: 0, time}, ...later]; commit(); restart(); drawAll(); return;
   }
   if (b.id === 'one') { s.off = Math.round((E.on ? fileAt(heard()) : ui.pos) * 1000) / 1000; commit(); drawAll(); return; }
-  if (b.id === 'retap') { openTap(); return; } if (b.id === 'untap') { s.off = s.map[0]; s.map = null; S.bpm = Math.round(S.bpm * 10) / 10; commit(); drawAll(); return; }
+  if (b.id === 'retap') { openTap(); return; } if (b.id === 'untap') { s.off = s.map[0]; s.map = null; delete s.heard; S.bpm = Math.round(S.bpm * 10) / 10; commit(); drawAll(); return; }
   if (d.n) { const n = +d.n, v = Math.abs(n) === 1 ? n * 60 / S.bpm : n; if (s.map) s.map = s.map.map(x => Math.round((x + v) * 10000) / 10000); s.off = Math.round((s.off + v) * 10000) / 10000; commit(); $('offo').textContent = offText(); drawGrid(); return; }
   if (d.sec) { openSec(S.pats.findIndex(p => p.id === d.sec)); return; } if (b.id === 'addnew') { openNew(); return; } if (b.id === 'repo') { openRep(); return; } if (b.id === 'finish') { openFin(); return; } if (b.id === 'mapo') { openMap(); return; } if (b.id === 'fillout') { fillOut(); return; } if (b.id === 'fillall') { fillOut(true); return; }
   if (d.pa) { const i = S.park.findIndex(p => p.id === d.pa); if (i >= 0 && !full()) { const [p] = S.park.splice(i, 1); addEnd(p); } return; } if (d.pd) { if (!d.sure) { d.sure = 1; b.textContent = 'Sure?'; return; } S.park = S.park.filter(p => p.id !== d.pd); commit(); drawSong(); }
@@ -2472,4 +2556,4 @@ async function boot(d) {
 }
 
 boot({}).then(freeBack);
-self.SEQ = { SETLIST, useSet, rolls, tails, get S() { return S; }, get saved() { return saved; }, get G() { return G; }, voice, strikes, stopAll, resetBoxes, unsavedBoxes, mine, SH, jerks, bite, get audio() { return audio; }, E, ui, ctx, bounce, mixdown, F, oneFile, takeFile, fitTaps, barF, barAt, nbars, blocks, pageAt, patAt, lay, sane, goBar, xOf, plan, runOf, barKey, play, stop, C, own, FT, readTake, freeFit, freeKeep, barNotes };}
+self.SEQ = { SETLIST, useSet, rolls, tails, get S() { return S; }, get saved() { return saved; }, get G() { return G; }, voice, strikes, stopAll, resetBoxes, unsavedBoxes, mine, SH, jerks, bite, get audio() { return audio; }, E, ui, ctx, bounce, mixdown, F, oneFile, takeFile, fitTaps, barF, barAt, nbars, blocks, pageAt, patAt, lay, sane, goBar, xOf, plan, runOf, barKey, play, stop, C, own, FT, readTake, freeFit, freeKeep, barNotes, PT };}
