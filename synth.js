@@ -523,6 +523,9 @@ const V = {
     if (v === 3) { let t = 0; [.42, .5, .58, .68, 1].forEach((g, i) => { clack(t, g, .94 + i * .035, i === 4 ? .6 : 0); t += [.046, .041, .036, .044][i] || 0; }); }
     return drive(x, 1.25);
   },
+  bottle(P, v) {                                             // only heard if the recordings haven't loaded: a hollow note
+    const x = buf(P, .6 * P.d + .1), f = [108, 169, 203][v] * P.k; ring(x, P, [[f, 1, (v === 2 ? .3 : .09) * P.d], [f * 2.6, .12, .03 * P.d]]); mix(x, noise(P, .05, .004, { bp: 900, q: .8 }), .3); return x;
+  },
   wash(P, v) {                                               // a washboard: thimbles dragged over tin ribs, inside a wooden frame
     const x = buf(P, [.42, .42, .3, .46][v] * P.d + .1), k = P.k;
     const rib = (t, g, b) => { const j = k * (.96 + .08 * P.r()); ring(x, P, [[2280 * j * b, .5, .0042], [3710 * j * b, .8, .0036], [5460 * j * b, .6, .0027], [7600 * j * b, .35, .0018]], t, g); mix(x, noise(P, t + .012, .0016, { t, hp: 3400, at: .0002 }), g * .55); };
@@ -605,9 +608,10 @@ const BASE = [
   { id: 'clap', pre: .008, name: 'Claps', vars: ['Studio', 'Analog', 'Crowd', 'Tight'], vol: .7, pan: 0, verb: .2, lvl: .7, takes: 2, st: 1 },
   { id: 'snap', pre: .012, name: 'Snaps', vars: ['Dry', 'Fat', 'Crowd', 'Soft'], vol: .65, pan: -.08, verb: .22, lvl: .55, takes: 2, st: 1 },
   { id: 'stomp', name: 'Stomp', vars: ['Boot', 'Wood floor', 'Crowd'], vol: .85, pan: 0, verb: .12, lvl: 1, takes: 2 },
-  { id: 'spoons', name: 'Spoons', vars: ['Clack', 'Double', 'Knee roll', 'Finger rake'], vol: .62, pan: .16, verb: .12, lvl: .62, takes: 3, ref: 2 },
+  { id: 'spoons', name: 'Spoons', vars: ['Clack', 'Double', 'Knee roll', 'Finger rake', 'Real clack', 'Real light', 'Real double', 'Real run'], def: 4, vol: .62, pan: .16, verb: .12, lvl: .62, takes: 3, ref: 2 },
   { id: 'wash', name: 'Washboard', vars: ['Down', 'Up', 'Thimble tap', 'Down and up'], vol: .6, pan: -.18, verb: .08, lvl: .52, takes: 3, ref: 2 },
   { id: 'bones', name: 'Bones', vars: ['Click', 'Triplet', 'Long roll', 'Low pair'], vol: .62, pan: .24, verb: .12, lvl: .6, takes: 3, ref: 2 },
+  { id: 'bottle', name: 'Bottle', vars: ['Cork pop', 'Clay cork pop', 'Blown'], vol: .78, pan: -.1, verb: .16, lvl: .85, takes: 5, hz: [108, 169.3, 203.2] },
   { id: 'htom', name: 'High tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .75, pan: .22, verb: .14, lvl: .85, takes: 3, ref: 2, hz: [162.2, 0, 171.9, 158.1] },
   { id: 'ltom', name: 'Low tom', vars: ['Round', 'Dead', 'Roto', 'Analog'], vol: .8, pan: -.22, verb: .14, lvl: .9, takes: 3, ref: 2, hz: [95.9, 103, 86.5, 90.2] },
   { id: 'hand', name: 'Hand drum', vars: ['Conga', 'Slap', 'Muted', 'Bongo', 'Cajon'], vol: .7, pan: .15, verb: .12, lvl: .75, takes: 3, ref: 2, hz: [216, 335.1, 0, 461.3, 80.1] },
@@ -620,7 +624,7 @@ const BASE = [
 ];
 
 // every voice comes as a pair: the second starts on a different sound and sits on the other side
-const PAIR = { funeral: 1, rim: 1, chat: 3, ohat: 4, phat: 2, crash: 1, ride: 1, maracas: 1, tamb: 1, cowbell: 1, block: 1, clap: 2, snap: 1, stomp: 1, spoons: 1, wash: 1, bones: 1, htom: 2, ltom: 3, hand: 3, bell: 2, laser: 1 };
+const PAIR = { funeral: 1, rim: 1, chat: 3, ohat: 4, phat: 2, crash: 1, ride: 1, maracas: 1, tamb: 1, cowbell: 1, block: 1, clap: 2, snap: 1, stomp: 1, spoons: 6, wash: 1, bones: 1, htom: 2, ltom: 3, hand: 3, bell: 2, laser: 1 };
 const LANES = BASE.flatMap(l => PAIR[l.id] === undefined ? [l] : [{ ...l, name: l.name + ' 1' }, { ...l, id: l.id + '2', name: l.name + ' 2', syn: l.id, def: PAIR[l.id], pan: -l.pan }]);
 
 const WARM = { kick: 2.8, funeral: 1.9, snare: 2.6, htom: 2, ltom: 2.1, hand: 1.4, stomp: 2.4, cajon: 1.3, conga: 1.3, frame: 1.2 };   // a little push, as a desk would give it
@@ -656,18 +660,55 @@ function finish(x, sr, lvl) {
   return y;
 }
 // the same two for a recording: what comes in is a finished clip
-const shaped = (x, sr, { attack = 0, drop = 0, glide = 1, part = 1 }) => { if (drop) x = warped(x, sr, drop, .04 * glide); if (part !== 1 || attack > .0005) { x = front(Float32Array.from(x), sr, part, attack); let p = 1e-6; for (const q of x) p = Math.max(p, Math.abs(q)); if (p > 1) for (let i = 0; i < x.length; i++) x[i] /= p; } return x; };
+const shaped = (x, sr, { attack = 0, drop = 0, glide = 1, part = 1, hard = 0, grit: dirt = 0 }) => { if (drop) x = warped(x, sr, drop, .04 * glide); if (part !== 1 || attack > .0005) { x = front(Float32Array.from(x), sr, part, attack); let p = 1e-6; for (const q of x) p = Math.max(p, Math.abs(q)); if (p > 1) for (let i = 0; i < x.length; i++) x[i] /= p; } return grit(harden(x, sr, hard), sr, dirt); };
 const falls = {};                                             // how long this version's own pitch drop takes, in seconds
-function fallTime(id, v) { const lane = LANES.find(l => l.id === id), kind = lane ? lane.syn || id : '', k = kind + v; if (!lane) return .04; if (falls[k] === undefined) { const K = REAL[kind] && REAL[kind][v], P = { sr: 2000, k: 1, d: 1, r: rng(1), bend: 1, btime: 1, part: 1, bent: false, tp: .04 }; if (K) P.tp = K.x === 'hit' ? .04 : K.g[1]; else { V[kind](P, v); if (!P.bent) P.tp = .04; } falls[k] = P.tp; } return falls[k]; }
+function fallTime(id, v) { const lane = LANES.find(l => l.id === id), kind = lane ? lane.syn || id : '', k = kind + v; if (!lane || taped(id, v)) return .04; if (falls[k] === undefined) { const K = REAL[kind] && REAL[kind][v], P = { sr: 2000, k: 1, d: 1, r: rng(1), bend: 1, btime: 1, part: 1, bent: false, tp: .04 }; if (K) P.tp = K.x === 'hit' ? .04 : K.g[1]; else { V[kind](P, v); if (!P.bent) P.tp = .04; } falls[k] = P.tp; } return falls[k]; }
 const kindKey = id => { const l = LANES.find(x => x.id === id); return l ? l.syn || l.id : ''; };
 const partName = id => PART[kindKey(id)] || 'Snap', toneOf = id => TONE[kindKey(id)], touchOf = (id, v) => { const k = kindKey(id); return PLAIN[k] && PLAIN[k].includes(v) ? null : TOUCH[k] || null; };
+// ---------- real recordings ----------
+// porch.wav holds every take end to end, 44100 samples a second. Each entry is [first sample, how many, how loud to play it], and takes turns like the painted ones do. like is the made-up version to use if the file isn't there.
+const TAPE = {
+  spoons: { 4: { like: 0, at: [[498, 5574, 3.27], [31173, 5906, 5], [209684, 11025, 2.86], [6513, 11025, 4.49], [132265, 11025, 2.47], [37521, 11025, 4.33], [160860, 11025, 4.69], [24841, 5442, 6.8]] }, 5: { like: 0, at: [[18837, 5563, 6.05], [173074, 6621, 5.38], [49365, 6818, 6.74], [222266, 5641, 4.48], [56624, 4805, 7.29], [240435, 4921, 5.08], [144057, 4316, 7.29]] }, 6: { like: 1, at: [[498, 17640, 3.56], [31173, 17640, 4.68], [155203, 17430, 5.16], [114928, 16895, 3.32], [80077, 16853, 4.54], [191920, 17322, 6.43]] }, 7: { like: 2, at: [[103398, 28425, 3.32], [180137, 29105, 5.8], [228348, 28873, 4.84]] } },
+  bottle: { 0: { like: 0, at: [[269362, 18522, 1.18], [288060, 18522, 1.06], [306758, 18522, 1.03], [325456, 17595, 0.96], [343227, 18522, 0.91]] }, 1: { like: 1, at: [[361925, 19845, 1.01], [381946, 16773, 2.09], [398895, 14445, 2.16]] }, 2: { like: 2, at: [[413516, 78498, 0.48]] } }
+};
+let reel = null; const thread = pcm => { reel = pcm; }, taped = (id, v) => !!(TAPE[kindKey(id)] && TAPE[kindKey(id)][v]), rolling = () => !!reel, takesOf = (id, v) => taped(id, v) ? Math.min(8, TAPE[kindKey(id)][v].at.length) : 0;
+function cut(T, P, seed) {                                     // one take, at the pitch and length asked for. Pitch and speed move together, as they do on a sampler
+  const [s, n, g = 1] = T.at[(seed - 1) % T.at.length], q = 44100 / P.sr * P.k; let x = new Float32Array(n); for (let i = 0; i < n; i++) { const v = (reel[s + i] || 0) / 32768 * g, a = Math.abs(v); x[i] = (a < .8 ? v : Math.sign(v) * (.8 + .8 * Math.tanh((a - .8) / .8))) * Math.min(1, i / 12, (n - i) / 350); }   // real strikes have a spike a thousandth of a second long. Rounding it off lets the rest be heard
+  if (q > 1.05) { const k = 1 - Math.exp(-6.2832 * .42 / q); for (let j = 0; j < 2; j++) { let y = 0; for (let i = 0; i < n; i++) { y += k * (x[i] - y); x[i] = y; } } }
+  if (Math.abs(q - 1) > 1e-6) { const N = Math.max(1, Math.floor((n - 1) / q)), y = new Float32Array(N); for (let i = 0; i < N; i++) { const p = i * q, k = Math.floor(p), t = p - k, a = k ? x[k - 1] : 0, b = x[k], c = k + 1 < n ? x[k + 1] : 0, d = k + 2 < n ? x[k + 2] : 0; y[i] = b + .5 * t * (c - a + t * (2 * a - 5 * b + 4 * c - d + t * (3 * (b - c) + d - a))); } x = y; }
+  if (P.d < .999) { const N = Math.max(32, Math.round(x.length * P.d)), k = Math.round(N * .35); x = x.slice(0, N); for (let i = k; i < N; i++) x[i] *= Math.cos((i - k) / (N - k) * Math.PI / 2) ** 2; }
+  if (P.d > 1.001) { const at = Math.min(x.length >> 2, Math.round(P.sr * .03)), tail = x.slice(at), z = tail.length > P.sr * .12 ? stretch([tail], P.sr, 1 / P.d)[0] : null; if (z) { const y = new Float32Array(at + z.length), f = Math.round(P.sr * .02); y.set(x.subarray(0, at)); y.set(z, at); for (let i = 0; i < f && i < y.length; i++) y[y.length - 1 - i] *= i / f; x = y; } }
+  return x;
+}
+const scaled = (x, g) => { for (let i = 0; i < x.length; i++) x[i] *= g; return x; };
+// ---------- how hard it's struck, and how dirty it gets ----------
+// hard: above 0 the first hundredth of a second gets brighter and a small tick lands with it, like a hard stick. Below 0 the strike is muffled and opens up, like felt or a thumb. How bright the sound is to begin with sets how far down that goes.
+function harden(x, sr, h) {
+  if (Math.abs(h) < .005) return x; const n = x.length, y = Float32Array.from(x); let pk = 0; for (const v of x) { const a = Math.abs(v); if (a > pk) pk = a; } if (!pk) return x; let s = 0; while (s < n && Math.abs(x[s]) < pk * .04) s++;
+  if (h > 0) {
+    const a = 1 - Math.exp(-6.2832 * 1600 / sr), b1 = 1 - Math.exp(-6.2832 * 2400 / sr), b2 = 1 - Math.exp(-6.2832 * 9000 / sr), r = rng(77), N = Math.min(n, s + Math.ceil(sr * .06)), top = pk * 1.05; let l1 = 0, l2 = 0, t1 = 0, t2 = 0;
+    for (let i = s; i < N; i++) { const t = (i - s) / sr; l1 += a * (x[i] - l1); l2 += a * (l1 - l2); t1 += b2 * (r() * 2 - 1 - t1); t2 += b1 * (t1 - t2); const v = x[i] + h * (2.4 * (x[i] - l2) * Math.exp(-t / .009) + 1.7 * pk * (t1 - t2) * Math.exp(-t / .0018)), q = Math.abs(v); y[i] = q < top ? v : Math.sign(v) * (top + pk * .3 * Math.tanh((q - top) / (pk * .3))); }
+    const E = Math.min(n, s + Math.ceil(sr * .15)); let e0 = 0, e1 = 0; for (let i = s; i < E; i++) { e0 += x[i] * x[i]; e1 += y[i] * y[i]; } const g = Math.pow(e0 / (e1 || 1e-9), .32); if (g < .999) for (let i = 0; i < n; i++) y[i] *= g; return y;
+  }
+  const H = -h, M = Math.min(n, s + Math.ceil(sr * .05)); let z = 0, e0 = 0, e1 = 0, l1 = 0, l2 = 0; for (let i = s + 1; i < M; i++) if (x[i] * x[i - 1] < 0) z++; const f0 = Math.min(3200, Math.max(200, z / 2 / Math.max(.004, (M - s) / sr) * .4)), on = H * .005 * sr;
+  for (let i = s; i < n; i++) { const t = (i - s) / sr, w = H * Math.exp(-t / .05), k = 1 - Math.exp(-6.2832 * Math.min(sr * .4, 18000 * Math.pow(f0 / 18000, w)) / sr); l1 += k * (x[i] - l1); l2 += k * (l1 - l2); const m = Math.min(1, w * 14); y[i] = (l2 * m + x[i] * (1 - m)) * (i - s < on ? (i - s) / on : 1); }
+  const E = Math.min(n, s + Math.ceil(sr * .15)); for (let i = s; i < E; i++) { e0 += x[i] * x[i]; e1 += y[i] * y[i]; } const g = Math.min(4, Math.pow(e0 / (e1 || 1e-9), .42)); for (let i = 0; i < n; i++) y[i] *= g; return y;
+}
+// grit: a worn-out amp, then a worn-out sampler. It's worked out at four times the rate so it stays warm and not glassy, and kept about as loud as it was. The first quarter of the dial blends it in.
+function grit(x, sr, a) {
+  if (!(a > .005)) return x; const n = x.length, y = new Float32Array(n); let pk = 0; for (const v of x) { const q = Math.abs(v); if (q > pk) pk = q; } if (!pk) return x;
+  const g = 1 + 4 * a + 26 * a * a, b = .2 * a, tb = Math.tanh(b), w = Math.max(0, a - .45) * 1.3, st = Math.pow(2, 6.5 * a - 10), lp = 1 - Math.exp(-6.2832 * Math.min(sr * .45, 22000 - 15000 * a) / sr), hp = Math.exp(-6.2832 * 22 / sr), wet = Math.min(1, a * 4), z = i => i >= 0 && i < n ? x[i] : 0; let l = 0, d0 = 0, d1 = 0;
+  for (let i = 0; i < n; i++) { let s = 0; for (let q = 0; q < 4; q++) { const t = (q - 1.5) / 4, k = t < 0 ? i - 1 : i, f = t < 0 ? t + 1 : t, A = z(k - 1), B = z(k), C = z(k + 1), D = z(k + 2), u = (B + .5 * f * (C - A + f * (2 * A - 5 * B + 4 * C - D + f * (3 * (B - C) + D - A)))) / pk * g; s += (Math.tanh(u + b) - tb) * (1 - w) + Math.max(-1, Math.min(1, u * 1.6)) * w; } s /= 4; const c = s + (Math.round(s / st) * st - s) * Math.min(1, a * 1.1); l += lp * (c - l); d1 = hp * (d1 + l - d0); d0 = l; y[i] = d1; }
+  const W = Math.max(1, Math.round(sr * .06)), loud = z => { let e = 0, m = 0; for (let i = 0; i < n; i++) { e += z[i] * z[i] - (i >= W ? z[i - W] * z[i - W] : 0); if (e > m) m = e; } return Math.sqrt(m); }; let q = 0; for (const v of y) q = Math.max(q, Math.abs(v)); const k = Math.min(loud(x) / (loud(y) || 1) * (1 + .12 * a), pk * 1.12 / (q || 1)), f = Math.min(n, Math.round(sr * .03)); for (let i = 0; i < n; i++) y[i] = y[i] * k * wet + x[i] * (1 - wet); for (let i = 0; i < f; i++) y[n - 1 - i] *= i / f; return y;
+}
+
 function render(id, v, o = {}) {
   const lane = LANES.find(l => l.id === id), sr = o.sr || 44100, out = [];
   for (let c = 0; c < (lane.st ? 2 : 1); c++) {
-    const part = o.part === undefined ? 1 : o.part, drop = o.drop || 0, P = { sr, k: Math.pow(2, (o.tune || 0) / 12), d: o.decay || 1, r: rng((o.seed || 1) * 31 + c * 977 + v * 7), bend: Math.pow(2, drop / 12), btime: o.glide || 1, part: PART[lane.syn || id] ? part : 1, bent: false, tp: .04 };
-    const kind = lane.syn || id, w = Math.min(v, lane.vars.length - 1), K = REAL[kind] && REAL[kind][w]; let x = K ? real(kind, w, P) : V[kind](P, w);
+    const part = o.part === undefined ? 1 : o.part, drop = o.drop || 0, tp1 = taped(id, v) && TAPE[lane.syn || id][v], P = { sr, k: Math.pow(2, (o.tune || 0) / 12), d: o.decay || 1, r: rng((o.seed || 1) * 31 + c * 977 + v * 7), bend: Math.pow(2, drop / 12), btime: o.glide || 1, part: PART[lane.syn || id] ? part : 1, bent: false, tp: .04 };
+    const kind = lane.syn || id, w = tp1 ? tp1.like : Math.min(v, lane.vars.length - 1), K = REAL[kind] && REAL[kind][w]; let x = tp1 && reel ? cut(tp1, P, o.seed || 1) : K ? real(kind, w, P) : V[kind](P, w);
     if (drop && !P.bent) x = warped(x, sr, drop, P.tp * P.btime);
-    out.push(finish(front(x, sr, PART[kind] && (K || OWNPART[kind]) ? 1 : part, o.attack || 0), sr, lane.lvl * (K ? K.p : EVEN[kind + w] || 1)));
+    out.push(grit(harden(tp1 && reel ? scaled(front(x, sr, part, o.attack || 0), lane.lvl) : finish(front(x, sr, PART[kind] && (K || OWNPART[kind]) ? 1 : part, o.attack || 0), sr, lane.lvl * (K ? K.p : EVEN[kind + w] || 1)), sr, o.hard || 0), sr, o.grit || 0));
   }
   return out;
 }
@@ -777,6 +818,6 @@ function findNote(x, sr) {
   return side.length && e / sum > .28 && m[b] > 14 * (side[side.length >> 1] || 1e-12) ? b * R / N : 0;
 }
 
-root.SYN = { LANES, render, impulse, stretch, findTempo, findKey, findNote, rng, shaped, fallTime, partName, toneOf, touchOf };
+root.SYN = { LANES, render, impulse, stretch, findTempo, findKey, findNote, thread, taped, rolling, takesOf, rng, shaped, fallTime, partName, toneOf, touchOf };
 if (typeof module !== 'undefined') module.exports = root.SYN;
 })(typeof self !== 'undefined' ? self : globalThis);

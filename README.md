@@ -2,7 +2,7 @@
 
 A drum machine farted out in an obsessive manic stupor. Enjoy!
 
-It runs in the browser on your phone. It starts with five empty slots. Tap one, pick a voice, and build from there. It has 53 built-in drum voices (an udu, spoons, a washboard and bones among them), full-screen pads you arrange yourself, pad sets that load a whole drum or kit at once, rolls you set drum by drum, a shaker you play by shaking the phone, effects for one voice or several at once, drums made from your own recordings, attack, pitch drop and a dial that fits each drum, one sound played as notes, a home-note finder that tunes a drum to your song in one tap, a count-in, a Record button for pad taps or your guitar or voice, Free record for playing with no bars at all, a song track to build beats over, MP3 export and a manual you can play. It works with no signal once it has been opened.
+It runs in the browser on your phone. It starts with five empty slots. Tap one, pick a voice, and build from there. It has 54 built-in drum voices (an udu, a washboard, bones, and real recorded spoons and bottles among them), full-screen pads you arrange yourself, pad sets that load a whole drum or kit at once, rolls you set drum by drum, a shaker you play by shaking the phone, effects for one voice or several at once, drums made from your own recordings, attack hardness and time, pitch drop, drive and a dial that fits each drum, one sound played as notes, a home-note finder that tunes a drum to your song in one tap, a count-in, a Record button for pad taps or your guitar or voice, Free record for playing with no bars at all, a song track to build beats over, MP3 export and a manual you can play. It works with no signal once it has been opened.
 
 ## Keep it on your phone
 
@@ -17,4 +17,12 @@ Every file sits in the main folder, and they work as a set. To update, upload al
 
 ## Credits
 
-Headings are set in Bitter, copyright 2011 The Bitter Project Authors, under the SIL Open Font License 1.1 (https://openfontlicense.org). The udu follows measurements of a real one published by the physics department at Brigham Young University. The wood, brass, paper and drumhead pictures and the guitar in the manual were made for this app.
+Headings are set in Bitter, copyright 2011 The Bitter Project Authors, under the SIL Open Font License 1.1 (https://openfontlicense.org). The udu follows measurements of a real one published by the physics department at Brigham Young University.
+
+The real recordings in porch.wav were all released under CC0 1.0, which asks for no credit. Here it is anyway, with thanks:
+
+- **Spoons:** Versilian Studios, from VSCO 2 Community Edition (https://github.com/sgossner/VSCO-2-CE).
+- **Cork pops, glass and clay bottles:** Jan Schupke, from the Fantasy Accessory SFX Library (https://opengameart.org/content/fantasy-accessory-sfx-library).
+- **Blown bottle:** Terry93D, "Blown Bottle Two" (https://freesound.org/s/349867/).
+
+The wood, brass, paper and drumhead pictures and the guitar in the manual were made for this app.
