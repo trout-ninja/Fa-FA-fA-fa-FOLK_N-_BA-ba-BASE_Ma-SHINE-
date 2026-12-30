@@ -102,9 +102,16 @@ function groove(g) {
 function tile(hits, from, to) { const o = {}; for (const id in hits) { const t = {}; for (const k in hits[id]) { const b = Math.floor(k / BAR); if (b < from) for (let m = b; m < to; m += from) t[m * BAR + k % BAR] = [...hits[id][k]]; } if (Object.keys(t).length) o[id] = t; } return o; }   // the first bars, repeated to a new length
 // How a voice is hit, and how its sound is shaped: att, the swell in (0 to 1). drop, semitones above its pitch that it starts. pdec, how long that takes to fall (-1 to 1, 0 is its own time).
 // fine, hundredths of a semitone on top of Pitch. hard, how hard it's struck (-1 felt to 1 a hard stick). grit, how dirty (0 to 1). part, the dial that's different on every drum. hit, its own strength for new hits, or 0 to use the grid's. soft and acc, those two next to a normal hit. gap and lead, a flam's first stroke: seconds ahead, and how loud.
-const SHAPE = { fine: 0, hard: 0, grit: 0, att: 0, drop: 0, pdec: 0, part: 1, hit: 0, soft: .47, acc: 1.53, gap: .03, lead: .4, trail: 0, fade: .6, dbl: 12 }, LIMS = { fine: [-50, 50], hard: [-1, 1], grit: [0, 1], att: [0, 1], drop: [-24, 36], pdec: [-1, 1], part: [0, 2], soft: [.1, 1], acc: [1, 2.5], gap: [.01, .09], lead: [.1, 1], trail: [0, 3], fade: [0, 1], dbl: [6, 24] };
+const SHAPE = { fine: 0, hard: 0, grit: 0, att: 0, drop: 0, pdec: 0, part: 1, hit: 0, soft: .47, acc: 1.53, gap: .03, lead: .4, trail: 0, fade: .6, dbl: 12 }, LIMS = { fine: [-50, 50], hard: [-1, 1], grit: [0, 1], att: [0, 1], drop: [-24, 36], pdec: [-1, 1], part: [0, 2], soft: [.1, 1], acc: [1, 2.5], gap: [.01, .09], lead: [.1, 1], trail: [0, 3], fade: [0, 1], dbl: [4, 24] };
 // What a finger on its pad does. tap, one hit (0) or a roll straight away, at this spacing in 48ths of a 1/4 note. tapn, how many hits a quick tap gives, or 0 for the usual. hold, the spacing while it's held, 0 for none, or -1 to do what Set up says.
-const TOUCHED = { tap: 0, tapn: 0, hold: -1 }, SPEEDS = [[24, '1/8'], [16, '1/8 triplets'], [12, '1/16'], [8, '1/16 triplets'], [6, '1/32']], SPACES = SPEEDS.map(x => x[0]), BURST = { 24: 2, 16: 3, 12: 4, 8: 3, 6: 4 }, speedName = z => (SPEEDS.find(x => x[0] === z) || [0, 'Off'])[1];
+const TOUCHED = { tap: 0, tapn: 0, hold: -1 };
+const SPEEDS = [[24, '1/8'], [16, '1/8T'], [12, '1/16'], [8, '1/16T'], [6, '1/32'], [4, '1/32T']];
+const SPACES = SPEEDS.map(([ticks]) => ticks);
+const BURST = { 24: 2, 16: 3, 12: 4, 8: 3, 6: 4, 4: 3 };
+const speedName = ticks => (SPEEDS.find(([value]) => value === ticks) || [0, 'Off'])[1];
+const padRollRate = track => track.tap || (track.hold < 0 ? S.roll : track.hold);
+const rollOptions = (prefix = '') => [[0, 'Off'], ...SPEEDS].map(([value, label]) =>
+  `<option value="${value}"${value === S.roll ? ' selected' : ''}>${prefix}${label}</option>`).join('');
 const swell = v => .3 * v * v, slower = v => Math.pow(8, v);   // seconds, and how many times longer
 const newTracks = (list = BASE) => Object.fromEntries(list.map(l => [l.id, { v: l.def || 0, vol: l.vol, pan: l.pan, verb: l.verb, tune: 0, dec: 1, tone: 0, mute: 0, solo: 0, bus: '', ins: [], ...SHAPE, ...TOUCHED }]));
 function fresh() {
@@ -674,10 +681,27 @@ function greet() { if (!C.room) return; C.hk = ''; here(); C.room.onPeers(async 
 function drawWho() { const w = $('who'); w.hidden = !C.id && !S.share; w.innerHTML = C.who.length && C.fail < 2 ? C.who.slice(0, 3).map(x => `<em style="background:${x.color}">${esc(x.ini)}</em>`).join('') : `<span>${C.fail > 1 ? 'Waiting to send' : 'Shared'}</span>`; w.setAttribute('aria-label', C.who.length ? 'Shared, with ' + C.who.map(x => x.name).join(', ') : 'Shared song'); }
 
 // ---------- song file ----------
+// Build one display envelope across channels while retaining the original stereo audio.
+function waveformPeaks(channels, first, end) {
+  let peak = 0;
+  for (const channel of channels) {
+    for (let i = first; i < end; i++) peak = Math.max(peak, Math.abs(channel[i]));
+  }
+  return peak;
+}
+const waveformChannels = buffer => Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
 async function decode(a) {
-  let buf = await ctx.decodeAudioData(a.bytes.slice(0)); if (a.fp) buf = settleIn(buf, a.fp); const sr = buf.sampleRate, hop = Math.round(sr / 100), n = Math.ceil(buf.length / hop), pk = new Float32Array(n), x = buf.getChannelData(0); let m = 1e-4;
-  for (let i = 0; i < n; i++) { let s = 0; const e = Math.min(buf.length, (i + 1) * hop); for (let j = i * hop; j < e; j += 2) { const v = Math.abs(x[j]); if (v > s) s = v; } pk[i] = s; if (s > m) m = s; }
-  for (let i = 0; i < n; i++) pk[i] /= m; return { key: a.id, name: a.name, type: a.type, bytes: a.bytes, fp: a.fp, buf, pk };
+  let buf = await ctx.decodeAudioData(a.bytes.slice(0));
+  if (a.fp) buf = settleIn(buf, a.fp);
+  const hop = Math.round(buf.sampleRate / 100), pk = new Float32Array(Math.ceil(buf.length / hop));
+  const channels = waveformChannels(buf);
+  let maximum = 1e-4;
+  for (let i = 0; i < pk.length; i++) {
+    pk[i] = waveformPeaks(channels, i * hop, Math.min(buf.length, (i + 1) * hop));
+    maximum = Math.max(maximum, pk[i]);
+  }
+  for (let i = 0; i < pk.length; i++) pk[i] /= maximum;
+  return { key: a.id, name: a.name, type: a.type, bytes: a.bytes, fp: a.fp, buf, pk };
 }
 // A compressed copy starts a few hundredths late, by an amount that differs between phones. fp is a short piece of the original and where it belongs, so the copy can be slid back exactly.
 function settleIn(buf, fp) {
@@ -687,13 +711,36 @@ function settleIn(buf, fp) {
   if (top < .6) best = 0; const N = Math.round(fp.dur * R), o = ctx.createBuffer(buf.numberOfChannels, N, R); for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c), w = o.getChannelData(c); if (best >= 0) w.set(d.subarray(best, best + N)); else w.set(d.subarray(0, N + best), -best); } return o;
 }
 function hash(b) { const u = new Uint8Array(b), st = Math.max(1, Math.floor(u.length / 60000)); let h = 2166136261; for (let i = 0; i < u.length; i += st) h = Math.imul(h ^ u[i], 16777619); return (h >>> 0).toString(36) + '-' + u.length.toString(36); }
-async function takeFile(f) {
-  if (!f) return; toast('Reading ' + f.name + '…', 8000); let bytes; try { bytes = await f.arrayBuffer(); } catch (e) { toast('That file couldn’t be read.'); return; }
-  const u = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength)); if (u[0] === 80 && u[1] === 75) return openZip(bytes);
-  const a = { id: hash(bytes), name: f.name.slice(0, 200), type: f.type, bytes }; let d; try { d = await decode(a); } catch (e) { toast('This phone can’t play that file. MP3, M4A and WAV work.'); return; }
+let importSequence = 0;
+async function takeFile(f, allowProject = true) {
+  if (!f) return;
+  const sequence = ++importSequence, beat = S, previous = S.song;
+  const current = () => sequence === importSequence && S === beat && S.song === previous;
+  toast('Reading ' + f.name + '…', 8000);
+  let a, d;
+  try {
+    const bytes = await f.arrayBuffer();
+    if (!current()) return;
+    const header = new Uint8Array(bytes, 0, Math.min(4, bytes.byteLength));
+    if (header[0] === 80 && header[1] === 75) {
+      if (allowProject) return openZip(bytes);
+      toast('Choose an audio file. To open a project ZIP, tap the beat name.');
+      return;
+    }
+    a = { id: hash(bytes), name: f.name.slice(0, 200), type: f.type || (/\.wav$/i.test(f.name) ? 'audio/wav' : ''), bytes };
+    d = await decode(a);
+  } catch (e) {
+    if (current()) toast('Couldn’t read that recording. Try a PCM WAV, MP3 or M4A.', 4500);
+    return;
+  }
+  if (!current()) return;
   stop(); const old = S.song, again = old && !hasSong() && (old.key === a.id || old.name === a.name || Math.abs(old.dur - d.buf.duration) < .15);
   if (again) a.id = d.key = old.key; audio = d; S.song = again ? { ...old } : { name: a.name, key: a.id, dur: d.buf.duration, off: 0, vol: .85, mute: 0, map: null }; if (!again) { S.speed = 1; S.loop = null; if (old || S.home && !S.home.by) S.home = null; } ui.pos = 0; ui.hint = null;
-  ready().apply(); store.put('audio', a); commit(); drawAll(); tab('song'); toast(again ? 'Song is back, lined up as before' : 'Song loaded'); if (again) { retime(); return; } guess();
+  ready().apply();
+  store.put('audio', a).then(saved => {
+    if (!saved && audio === d) toast('Recording loaded for this session. This device could not save a local copy.', 6000);
+  });
+  commit(); drawAll(); tab('song'); toast(again ? 'Song is back, lined up as before' : 'Song loaded'); if (again) { retime(); return; } guess();
 }
 const oneEar = buf => { const x = buf.getChannelData(0).slice(); if (buf.numberOfChannels > 1) { const R = buf.getChannelData(1); for (let i = 0; i < x.length; i++) x[i] = (x[i] + R[i]) / 2; } return x; };
 async function guess() { const a = audio; ui.hint = 'busy'; drawSong(); const x = oneEar(a.buf), o = await job({ k: 'bpm', x, sr: a.buf.sampleRate }, [x.buffer]); if (audio !== a) return; ui.hint = o; drawSong(); }
@@ -772,10 +819,28 @@ async function mixdown(withSong, q) {                         // q: just the str
   const b = await oc.startRendering(), skip = Math.round((LAG + RUNUP) * sr); return { l: b.getChannelData(0).slice(skip), r: b.getChannelData(1).slice(skip), sr };
 }
 function level(m) { let p = 1e-6; for (const c of [m.l, m.r]) for (let i = 0; i < c.length; i++) { const v = Math.abs(c[i]); if (v > p) p = v; } const g = Math.min(8, .891 / p); for (const c of [m.l, m.r]) for (let i = 0; i < c.length; i++) c[i] *= g; return m; }   // loudest moment sits at -1 dB
-function toWav({ l, r, sr }) {
-  const m = l.length, w = new DataView(new ArrayBuffer(44 + m * 4)), t = (o, s) => [...s].forEach((c, i) => w.setUint8(o + i, c.charCodeAt(0)));
-  t(0, 'RIFF'); w.setUint32(4, 36 + m * 4, true); t(8, 'WAVEfmt '); w.setUint32(16, 16, true); w.setUint16(20, 1, true); w.setUint16(22, 2, true); w.setUint32(24, sr, true); w.setUint32(28, sr * 4, true); w.setUint16(32, 4, true); w.setUint16(34, 16, true); t(36, 'data'); w.setUint32(40, m * 4, true);
-  const q = new Int16Array(w.buffer, 44); for (let i = 0; i < m; i++) { q[i * 2] = clamp(l[i], -1, 1) * 32767; q[i * 2 + 1] = clamp(r[i], -1, 1) * 32767; } return new Uint8Array(w.buffer);
+function toWav({ l, r, sr }, bits = 16) {
+  const sampleBytes = bits / 8, frameBytes = 2 * sampleBytes, dataBytes = l.length * frameBytes;
+  if (dataBytes + 36 > 0xffffffff) throw Error('One WAV exceeds the 4 GB file limit. Shorten the arrangement.');
+  const bytes = new Uint8Array(44 + dataBytes), header = new DataView(bytes.buffer);
+  const tag = (offset, text) => { for (let i = 0; i < text.length; i++) bytes[offset + i] = text.charCodeAt(i); };
+  tag(0, 'RIFF'); header.setUint32(4, 36 + dataBytes, true); tag(8, 'WAVE'); tag(12, 'fmt ');
+  header.setUint32(16, 16, true); header.setUint16(20, 1, true); header.setUint16(22, 2, true);
+  header.setUint32(24, sr, true); header.setUint32(28, sr * frameBytes, true);
+  header.setUint16(32, frameBytes, true); header.setUint16(34, bits, true);
+  tag(36, 'data'); header.setUint32(40, dataBytes, true);
+  const scale = 2 ** (bits - 1);
+  const pcm = sample => Math.max(-scale, Math.min(scale - 1, Math.round(sample * scale)));
+  function write(offset, value) {
+    bytes[offset] = value;
+    bytes[offset + 1] = value >> 8;
+    if (bits === 24) bytes[offset + 2] = value >> 16;
+  }
+  for (let i = 0, offset = 44; i < l.length; i++, offset += frameBytes) {
+    write(offset, pcm(l[i]));
+    write(offset + sampleBytes, pcm(r[i]));
+  }
+  return bytes;
 }
 const bounce = async withSong => toWav(await mixdown(withSong));
 // Dry DAW tracks: choose one performance for every voice, including the interaction between open and closed hats.
@@ -917,19 +982,27 @@ async function toMp3(m, title, progress) {
 }
 
 // ---------- the finished track: the recording and its drums as one new file ----------
-const F = { what: 'mix', kind: 'mp3', part: 'all', wet: 0, busy: '', out: null, run: null };
+const F = { what: 'mix', kind: 'mp3', bits: 16, part: 'all', wet: 0, busy: '', out: null, run: null };
 function forget() { if (F.out && F.out.url) URL.revokeObjectURL(F.out.url); F.out = null; }
-function openFin(part) { forget(); F.busy = ''; F.what = hasSong() ? 'mix' : 'drums'; F.part = part === 'loop' && segOn() ? 'loop' : 'all'; F.kind = F.part === 'loop' ? 'wav' : 'mp3'; drawFin(); $('d-fin').showModal(); $('d-fin').scrollTop = 0; }
+function openFin(part, kind) {
+  forget(); F.busy = ''; F.what = hasSong() ? 'mix' : 'drums';
+  F.part = part === 'loop' && segOn() ? 'loop' : 'all';
+  F.kind = kind || (F.part === 'loop' ? 'wav' : 'mp3');
+  F.bits = kind === 'wav' ? 24 : 16;
+  drawFin(); $('d-fin').showModal(); $('d-fin').scrollTop = 0;
+}
 function drawFin() {
   const song = hasSong(), o = F.out, stems = F.kind === 'stems', loop = !stems && F.part === 'loop' && segOn(), mix = !stems && song && F.what === 'mix', len = t => t < 10 ? t.toFixed(1) + ' seconds' : Math.floor(t / 60) + ':' + String(Math.round(t % 60)).padStart(2, '0'), K = { mp3: 'MP3', wav: 'WAV', stems: 'stems' }[F.kind];
+  const wavOptions = F.kind === 'wav' ? `<h3>WAV bit depth</h3>${chips('bits', [[16, '16-bit'], [24, '24-bit']], F.bits)}
+    <p>Stereo PCM · ${ctx.sampleRate} Hz. 24-bit is a good choice for mixing in Ardour.</p>` : '';
   $('finb').innerHTML = `<div class="r"><h2 class="x">Make the finished track</h2><button data-a="close">${F.busy ? 'Cancel' : 'Done'}</button></div>
   <p>${stems ? 'One stereo WAV for each drum you used, in a ZIP. Import them all at zero in Ardour.' : song ? (mix ? `One new file with ${esc(audio.name)} and its drums mixed together. Your recording and your beat stay as they are.` : 'One new file with just the drums, timed so they line up with your recording.') : S.song ? `This device doesn’t have ${esc(S.song.name)}, so this will be just the drums. Load it on the Song tab to mix the two.` : 'There’s no recording in this beat, so this will be just the drums. Load one on the Song tab to mix the two.'}</p>
   <label class="sl"><span>Track name</span><output></output><input type="text" id="fname" maxlength="80" value="${esc(F.name === undefined ? S.name : F.name)}" style="grid-column:1/-1" ${F.busy ? 'disabled' : ''}></label>
-  <div class="card"><h3>Kind of file</h3>${chips('fk', [['mp3', 'MP3'], ['wav', 'WAV'], ['stems', 'Separate drum WAVs']], F.kind)}<p>${F.kind === 'mp3' ? 'Small, and plays anywhere.' : stems ? 'For mixing in a recording program.' : 'Full quality, for recording programs. A much bigger file.'}</p>${!stems && segOn() ? `<h3>How much of it</h3>${chips('fp', [['all', 'The whole song'], ['loop', 'Just ' + segName(1)]], F.part)}${loop ? `<p>Cut exactly from Start to Stop.${F.kind === 'wav' ? ' It repeats without a gap.' : ' Pick WAV if you want it to repeat without a gap.'}</p>` : ''}` : ''}${song && !stems ? `<h3>What goes in it</h3>${chips('fw', [['mix', 'Recording and drums'], ['drums', 'Just the drums']], F.what)}` : ''}${F.kind === 'wav' && !loop && song ? '<p>It starts exactly where your recording starts, so it lines up on a track.</p>' : ''}${stems ? (ducksDrums() || rack().some(l => S.tracks[l.id].ins.some(x => x.on)) ? chips('wet', [[0, `Leave effects${ducksDrums() ? ' and ducking' : ''} off`], [1, `Print each voice’s own effects${ducksDrums() ? ' and ducking' : ''}`]], F.wet) : '') + '<p>Every played voice is included, even when muted. Stems keep each voice’s level, tone and pan. The room, the buses and the drum bus are left for your mix. Each WAV starts at the same zero and keeps its original level in 32-bit float.</p>' + (ducksSong() ? '<p>Your recording isn’t in here, so it won’t be dipping. Ducking shows up in the MP3 and the WAV.</p>' : '') : ''}</div>
+  <div class="card"><h3>Kind of file</h3>${chips('fk', [['mp3', 'MP3'], ['wav', 'WAV'], ['stems', 'Separate drum WAVs']], F.kind)}<p>${F.kind === 'mp3' ? 'Small, and plays anywhere.' : stems ? 'For mixing in a recording program.' : 'Uncompressed stereo audio.'}</p>${wavOptions}${!stems && segOn() ? `<h3>How much of it</h3>${chips('fp', [['all', 'The whole song'], ['loop', 'Just ' + segName(1)]], F.part)}${loop ? `<p>Cut exactly from Start to Stop.${F.kind === 'wav' ? ' It repeats without a gap.' : ' Pick WAV if you want it to repeat without a gap.'}</p>` : ''}` : ''}${song && !stems ? `<h3>What goes in it</h3>${chips('fw', [['mix', 'Recording and drums'], ['drums', 'Just the drums']], F.what)}` : ''}${F.kind === 'wav' && !loop && song ? '<p>It starts exactly where your recording starts, so it lines up on a track.</p>' : ''}${stems ? (ducksDrums() || rack().some(l => S.tracks[l.id].ins.some(x => x.on)) ? chips('wet', [[0, `Leave effects${ducksDrums() ? ' and ducking' : ''} off`], [1, `Print each voice’s own effects${ducksDrums() ? ' and ducking' : ''}`]], F.wet) : '') + '<p>Every played voice is included, even when muted. Stems keep each voice’s level, tone and pan. The room, the buses and the drum bus are left for your mix. Each WAV starts at the same zero and keeps its original level in 32-bit float.</p>' + (ducksSong() ? '<p>Your recording isn’t in here, so it won’t be dipping. Ducking shows up in the MP3 and the WAV.</p>' : '') : ''}</div>
   ${mix ? `<div class="card"><div class="r"><h3 class="x">Balance</h3><button data-a="listen">${E.on ? 'Pause' : 'Listen'}</button></div>${slide('Recording', 'song.vol', 0, 1.5, .01)}${slide('Drums', 'fx.drums', 0, 1.5, .01)}</div>` : ''}
   ${song && S.speed !== 1 ? `<p>It will play at ${pct(S.speed)} speed, the way you have it set now.</p>` : ''}
-  ${F.busy ? `<div class="card" role="status"><p id="finp">${esc(F.busy)}</p><div class="bar1"><i id="finbar"></i></div></div>` : o ? `<div class="card"><h3>It’s ready</h3><p style="overflow-wrap:anywhere">${esc(o.name)}, ${len(o.secs)}, ${(o.blob.size / 1048576).toFixed(1)} MB</p>${o.play ? `<audio controls src="${o.play}" id="finau"${loop ? ' loop' : ''}></audio>` : ''}<button class="go" data-a="save">Save or send it</button></div>` : ''}
-  <button class="${o ? '' : 'go'}" data-a="make" ${F.busy ? 'disabled' : ''}>${o ? 'Make it again' : 'Make the ' + K}</button>`;
+  ${F.busy ? `<div class="card" role="status"><p id="finp">${esc(F.busy)}</p><div class="bar1"><i id="finbar"></i></div></div>` : o ? `<div class="card"><h3>It’s ready</h3><p style="overflow-wrap:anywhere">${esc(o.name)}, ${len(o.secs)}, ${(o.blob.size / 1048576).toFixed(1)} MB</p>${o.play ? `<audio controls src="${o.play}" id="finau"${loop ? ' loop' : ''}></audio>` : ''}<button class="go" data-a="save">${F.kind === 'wav' ? 'Save WAV' : 'Save or send it'}</button></div>` : ''}
+  <button class="${o ? '' : 'go'}" data-a="make" ${F.busy ? 'disabled' : ''}>${o ? 'Make it again' : F.kind === 'wav' ? 'Make WAV' : 'Make the ' + K}</button>`;
 }
 async function makeFin() {
   if (F.busy) return;
@@ -964,8 +1037,8 @@ async function makeFin() {
         const blob = new Blob([f], { type: 'audio/mpeg' }), url = URL.createObjectURL(blob);
         F.out = { blob, url, play: url, name: base + '.mp3', secs };
       } else {
-        const w = toWav(m), url = URL.createObjectURL(new Blob([w], { type: 'audio/wav' }));
-        F.out = { blob: new Blob([w], { type: 'audio/wav' }), url, play: url, name: base + '.wav', secs };
+        const blob = new Blob([toWav(m, F.bits)], { type: 'audio/wav' }), url = URL.createObjectURL(blob);
+        F.out = { blob, url, play: url, name: base + '.wav', secs };
       }
     }
   } catch (e) {
@@ -983,7 +1056,7 @@ $('finb').addEventListener('input', e => { if (e.target.id === 'fname') F.name =
 $('finb').addEventListener('change', e => { if (F.busy) return; if (e.target.type === 'range' || e.target.id === 'fname') { if (F.out) { forget(); setTimeout(drawFin, 0); } } });
 $('finb').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b || F.busy && b.dataset.a !== 'close') return; const a = b.dataset.a, x = b.parentNode.dataset.box; if (a === 'close') { $('d-fin').close(); return; }
-  if (a === 'listen') { if (E.on) stop(); else if (F.part === 'loop' && segOn()) play({ at: segSpan().from }).then(drawFin); else { S.loop = null; drawHead(); play({ at: 0, all: 1 }).then(drawFin); } drawFin(); } if (x === 'wet') { F.wet = +b.dataset.v; forget(); drawFin(); } if (x === 'fw' || x === 'fk' || x === 'fp') { F[{ fw: 'what', fk: 'kind', fp: 'part' }[x]] = b.dataset.v; forget(); drawFin(); }
+  if (a === 'listen') { if (E.on) stop(); else if (F.part === 'loop' && segOn()) play({ at: segSpan().from }).then(drawFin); else { S.loop = null; drawHead(); play({ at: 0, all: 1 }).then(drawFin); } drawFin(); } if (x === 'wet' || x === 'bits') { F[x] = +b.dataset.v; forget(); drawFin(); } if (x === 'fw' || x === 'fk' || x === 'fp') { F[{ fw: 'what', fk: 'kind', fp: 'part' }[x]] = b.dataset.v; forget(); drawFin(); }
   if (a === 'make') makeFin(); if (a === 'save' && F.out) { const au = $('finau'), out = F.out; if (au) au.pause(); give(out.blob, out.name).then(ok => ok && toast('“' + out.name + '” is on its way')); }
 });
 $('d-fin').addEventListener('close', () => { if (F.run) F.run.abort(); F.run = null; F.busy = ''; forget(); if (E.on) stop(); });
@@ -1135,7 +1208,7 @@ function drawPads() {
   drawHush(); drawFreeBar(); drawTook(); lean(); drawBack();
   if (ui.set !== 4) ui.set = 1; const notes = ui.set === 4, taking = !notes && R.quick && (R.on || R.wait), set = ui.setup && !notes, up1 = padsUp(); if (ui.move && (notes || taking || set || FT.on || ui.rec || up1 < 2 || ui.tab !== 'pads')) ui.move = false; const mv = ui.move; drawRec(); drawTop(notes, up1); press($('pset'), ui.set); $('padset').hidden = notes; $('padset').setAttribute('aria-pressed', set); $('padset').textContent = set ? 'Done' : 'Set up'; $('padset').disabled = FT.on; $('notes').hidden = !notes; $('padcfg').hidden = !set; $('nopads').hidden = notes || taking || S.pads.some(Boolean); $('setb').disabled = FT.on || R.on || R.wait; $('pad').classList.toggle('nt', notes); $('pad').classList.toggle('set', set); $('pad').classList.toggle('mv', !!mv); $('pad').style.gridTemplateColumns = '';
   if (notes) { drawNotes(); return; }
-  if (set) $('padcfg').innerHTML = `<p>Tap a pad’s small box for its options. Each drum can have its own roll there, under On the pads.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${[[0, 'Off'], ...SPEEDS].map(([v, n]) => `<option value="${v}"${v === S.roll ? ' selected' : ''}>${n}</option>`).join('')}</select></label>${S.roll ? `<div class="sl"><span>Hold this long before it rolls</span><output>${waitText()}</output><input type="range" id="rollwait" min="100" max="1000" step="10" value="${mine.wait}" style="${fill(mine.wait, 100, 1000)}" aria-label="Hold this long before it rolls"></div>` : ''}${slide('Natural rolls', 'rollFeel', 0, 1, .02)}${slide('Pad timing', 'padSnap', 0, 1, .01)}${slide('Vary strength', 'vary', 0, 1, .02)}<div class="r"><p class="x">Makes the hits you recorded land harder and softer, each one differently.</p><button data-a="deal">Shuffle</button></div>`;
+  if (set) $('padcfg').innerHTML = `<p>Tap a pad’s small box for its options. Choose Pad rolls to set the rate for that drum. T means triplet.</p><div class="r"><div class="seg x" data-box="pc" aria-label="Pad size">${[[2, 'Big'], [3, 'Medium'], [4, 'Small']].map(([v, n]) => `<button data-v="${v}" aria-pressed="${v === S.padCols}">${n}</button>`).join('')}</div><button data-z="1" aria-pressed="${!!S.zones}">Soft edges</button></div><label class="r"><span class="x">Hold a pad to roll</span><select id="rollsel">${rollOptions()}</select></label>${S.roll ? `<div class="sl"><span>Hold this long before it rolls</span><output>${waitText()}</output><input type="range" id="rollwait" min="100" max="1000" step="10" value="${mine.wait}" style="${fill(mine.wait, 100, 1000)}" aria-label="Hold this long before it rolls"></div>` : ''}${slide('Natural rolls', 'rollFeel', 0, 1, .02)}${slide('Pad timing', 'padSnap', 0, 1, .01)}${slide('Vary strength', 'vary', 0, 1, .02)}<div class="r"><p class="x">Makes the hits you recorded land harder and softer, each one differently.</p><button data-a="deal">Shuffle</button></div>`;
   const off = taking ? ' disabled' : '', L = S.pads.map((id, j) => [id && lane(id), j]).filter(([l, j]) => l || taking && j === ui.takeAt); if (taking && ui.takeAt >= S.pads.length) L.push([null, ui.takeAt]); const [all, span] = padFit(Math.max(1, L.length)), w = i => `grid-column:span ${span[i]}`;
   $('pad').dataset.pc = S.padCols; $('pad').classList.toggle('many', S.padCols === 2 && L.length > 8); $('pad').style.gridTemplateColumns = `repeat(${all},minmax(0,1fr))`;
   $('pad').innerHTML = L.length ? L.map(([l, j], i) => taking && j === ui.takeAt ? `<div class="tk" style="${w(i)}">${takeHTML()}</div>` : `<div class="pd${hushed(l.id) ? ' hush' : ''}" data-p="${j}" style="${w(i)}"><button data-id="${l.id}"${off}><b>${plainName(l)}</b><small>${hushed(l.id) || withHit(l)}${SH.on && l.id === shakeId() ? ' · Shake' : ''}</small></button><button class="bx" data-box="${l.id}" aria-label="Options for ${l.nm}"${off}>${BOX}</button></div>`).join('') : `<button class="slot" data-slot="0" aria-label="Add your first pad"><b>+</b><span>Add your first pad</span></button>`;
@@ -1154,12 +1227,16 @@ function drawNotes() {
 
 const clock = f => { f = Math.max(0, f); return Math.floor(f / 60) + ':' + String(Math.floor(f % 60)).padStart(2, '0') + '.' + Math.floor(f % 1 * 10); };
 function drawSong() {
-  const el = $('song'), song = S.song, have = hasSong(); let h = '';
-  if (!song) h += `<button id="load1">Load a song<small>MP3, M4A or WAV from your phone. It plays while you build the beat and saves with it.</small></button>${canMic ? '<button id="take1" class="tall">Record guitar or voice<small>Play or sing along to the beat, right here.</small></button>' : ''}<button id="sampleGuitar">Try the example guitar <small>An 11-second recording to practise lining up downbeats.</small></button>` + restCard();
+  const el = $('song'), song = S.song, have = hasSong();
+  let h = `<div id="song-audio-tools" class="card">
+    <div class="r"><button id="import-song-audio" class="x">${song && have ? 'Replace recording' : 'Import WAV'}</button>
+    <button id="export-song-wav" class="x go" aria-haspopup="dialog">Export WAV</button></div>
+    <p>${have ? 'To replace this recording, choose or drop an audio file here.' : 'Choose or drop a backing track here. WAV, MP3 and M4A work.'}</p></div>`;
+  if (!song) h += `${canMic ? '<button id="take1" class="tall">Record guitar or voice<small>Play or sing along to the beat, right here.</small></button>' : ''}<button id="sampleGuitar">Try the example guitar <small>An 11-second recording to practise lining up downbeats.</small></button>` + restCard();
   else if (!have && pull.on) h += `<div class="card" role="status"><h3>Getting ${esc(song.name)}… <span id="pulln" class="num">${pull.pct}%</span></h3><p>It was saved with this beat. After this it’s kept on this device.</p></div>`;
-  else if (!have) h += `<button id="load1">Load ${esc(song.name)}<small>This beat was built on that file, and this device doesn’t have it. Load it and everything lines up again.</small></button><button id="sdrop">Remove the song from this beat</button>`;
+  else if (!have) h += `<p>Import <strong>${esc(song.name)}</strong> to line this saved beat up with its recording again.</p><button id="sdrop">Remove the song from this beat</button>`;
   else {
-    h += `<div class="card"><div class="r"><h3 class="x" style="overflow-wrap:anywhere">${esc(song.name)}</h3><button id="load1x">Change</button></div><div class="sl"><span id="stm">0:00.0</span><output>${clock(audio.buf.duration)}</output><input type="range" id="seek" min="0" max="${audio.buf.duration}" step="0.05" value="${ui.pos}" aria-label="Song position"></div><div class="r"><button id="sp" class="x go">${E.on ? 'Pause' : 'Play'}</button><button id="smute" aria-pressed="${!!song.mute}">Mute song</button></div>${slide('Song volume', 'song.vol', 0, 1.5, .01)}${ducksSong() && S.duck.by.some(pushesDuck) ? `<p>It steps back when ${esc(named(rack().filter(l => pushesDuck(l.id)))) || 'a drum'} ${S.duck.by.filter(pushesDuck).length > 1 ? 'hit' : 'hits'}. That’s under Mix, then Duck.</p>` : ''}</div>`;
+    h += `<div class="card"><div class="r"><h3 class="x" style="overflow-wrap:anywhere">${esc(song.name)}</h3></div><div class="sl"><span id="stm">0:00.0</span><output>${clock(audio.buf.duration)}</output><input type="range" id="seek" min="0" max="${audio.buf.duration}" step="0.05" value="${ui.pos}" aria-label="Song position"></div><div class="r"><button id="sp" class="x go">${E.on ? 'Pause' : 'Play'}</button><button id="smute" aria-pressed="${!!song.mute}">Mute song</button></div>${slide('Song volume', 'song.vol', 0, 1.5, .01)}${ducksSong() && S.duck.by.some(pushesDuck) ? `<p>It steps back when ${esc(named(rack().filter(l => pushesDuck(l.id)))) || 'a drum'} ${S.duck.by.filter(pushesDuck).length > 1 ? 'hit' : 'hits'}. That’s under Mix, then Duck.</p>` : ''}</div>`;
     h += `<div class="card"><h3>Line up the beat</h3>`;
     if (ui.hint === 'busy') h += '<p>Listening for the tempo…</p>'; else if (ui.hint && !song.map) h += `<p>Sounds like about ${ui.hint.bpm} BPM. A guess, so check it with the metronome up top.</p><div class="r"><button data-h="1" class="x">Use ${ui.hint.bpm}</button><button data-h=".5">${bpmText(Math.round(ui.hint.bpm * 5) / 10)}</button><button data-h="2">${bpmText(Math.round(ui.hint.bpm * 20) / 10)}</button></div>`;
     if (song.map) h += `<p>${song.heard ? 'The grid follows the recording, bar by bar,' : 'The grid follows your taps'} over ${song.map.length} bars, averaging ${bpmText(Math.round(S.bpm * 10) / 10)} BPM.</p><div class="r"><button id="retap" class="x">${song.heard ? 'Tap along instead' : 'Tap again'}</button><button id="untap" class="x">Use a steady tempo</button></div>`;
@@ -1213,11 +1290,11 @@ function drawVoice() {
   $('voice').innerHTML = `<div class="r"><h2 class="x">${l.nm}</h2><button data-a="close">Done</button></div>${chips('var', versions(l, t.v), t.v)}
   <div class="r"><button class="x" data-a="mute" aria-pressed="${!!t.mute}">Mute</button><button class="x" data-a="solo" aria-pressed="${!!t.solo}">Solo</button><button class="x" data-a="keep" aria-haspopup="dialog" style="padding:0 4px;white-space:nowrap">Save as new</button></div>
   <div class="hits"><span>New hits</span><div class="seg" data-box="hit" aria-label="Strength of the hits you add">${[1, 2, 3, 4, 5, 6].map(v => `<button data-v="${v}" aria-pressed="${v === brushOf(l.id)}">${HITS[v]}</button>`).join('')}</div></div>
-  ${more('touch', 'On the pads', t.tap ? speedName(t.tap) + ' on touch' : t.hold < 0 ? '' : t.hold ? 'Rolls in ' + speedName(t.hold) : 'No roll', `<div class="sl"><span>When you touch it</span></div>${chips('tap', [[0, 'One hit'], ...SPEEDS.slice(1)], t.tap)}${t.tap ? `<div class="sl"><span>A quick tap plays</span></div>${chips('tapn', [2, 3, 4, 6, 8, 12].map(n => [n, n]), t.tapn || BURST[t.tap])}<p>It starts the moment you touch it. Keep your finger down and it carries on until you let go.</p>` : `<div class="sl"><span>When you hold it</span></div>${chips('hold', [[-1, S.roll ? 'Like the rest (' + speedName(S.roll) + ')' : 'Like the rest (off)'], [0, 'No roll'], ...SPEEDS], t.hold)}<p>Like the rest follows Hold a pad to roll, in Set up.</p>`}`)}
+  ${more('touch', 'Pad rolls', t.tap ? speedName(t.tap) + ' on touch' : padRollRate(t) ? speedName(padRollRate(t)) + ' on hold' : 'Off', `<div class="sl"><span>When you touch it</span></div>${chips('tap', [[0, 'One hit'], ...SPEEDS], t.tap)}${t.tap ? `<div class="sl"><span>A quick tap plays</span></div>${chips('tapn', [2, 3, 4, 6, 8, 12].map(n => [n, n]), t.tapn || BURST[t.tap])}<p>The roll starts on touch. Hold the pad to keep it going. T means triplet.</p>` : `<div class="sl"><span>When you hold it</span></div>${chips('hold', [[-1, S.roll ? 'Like the rest (' + speedName(S.roll) + ')' : 'Like the rest (off)'], [0, 'No roll'], ...SPEEDS], t.hold)}<p>Like the rest follows the Roll setting on Pads. T means triplet.</p>`}`)}
   <div class="sls">${slide('Volume', k + 'vol', 0, 1.5, .01)}${slide('Pitch', k + 'tune', -24, 24, l.id === 'funeral' ? .5 : 1)}${slide('Fine tune', k + 'fine', -50, 50, 1)}<div id="fitb">${fitHTML(l.id)}</div>${slide('Length', k + 'dec', .2, 3, .05)}${slide('Tone', k + 'tone', -1, 1, .02)}${slide('Attack hardness', k + 'hard', -1, 1, .02)}${slide('Attack time', k + 'att', 0, 1, .02)}${slide('Pitch drop amount', k + 'drop', -24, 36, 1)}${slide('Pitch drop time', k + 'pdec', -1, 1, .02)}${slide('Drive / grit', k + 'grit', 0, 1, .01)}${slide(l.own ? 'Snap' : SYN.partName(l.src || l.id), k + 'part', 0, 2, .02)}${slide('Reverb', k + 'verb', 0, 1, .01)}${slide('Pan', k + 'pan', -1, 1, .02)}</div>
   ${more('str', 'Soft, accent and flam', '', `<div class="sls">${slide('Soft hits', k + 'soft', ...LIMS.soft, .01)}${slide('Accents', k + 'acc', ...LIMS.acc, .01)}${slide('Flam, first stroke', k + 'gap', ...LIMS.gap, .001)}${slide('First stroke’s level', k + 'lead', ...LIMS.lead, .01)}</div><div class="sl"><span>Change the hits already there</span></div>${chips('scope', [['bar', 'Just bar ' + (b + 1)], ['sec', 'All of section ' + lab(patAt(b))]], ui.scope)}<div class="seg">${[1, 2, 3, 4, 5, 6].map(v => `<button data-mk="${v}">${HITS[v]}</button>`).join('')}</div>`)}
   ${more('dbl', 'Double and quad', speedName(t.dbl), `<div class="sl"><span>How close together</span></div>${chips('dbl', SPEEDS, t.dbl)}<div class="r"><button class="x" data-a="dbl2">Hear a double</button><button class="x" data-a="dbl4">Hear a quad</button></div><p>One hit, two or four strokes. A quad at 1/16 fills a beat. At 1/32 it’s over in half of one.</p>`)}
-  ${more('roll', 'Rolls', S.rollFeel ? ROLLS[rollShape(l.id)] : 'Played like a machine', `<div class="sl"><span>Over a roll, the hits</span></div>${chips('trail', [1, 2, 3].map(n => [n, ROLLS[n]]), rollShape(l.id))}${rollShape(l.id) === 3 ? '' : `<div class="sls">${slide('How much', k + 'fade', 0, 1, .02)}</div>`}<p>${!S.rollFeel ? 'Natural rolls is off, so every hit in a roll is the same. Turn it up under Pads, Set up.' : ROLLSAY[rollShape(l.id)]}</p><button data-a="rollhear">Hear a roll</button>`)}
+  ${more('roll', 'Roll shape', S.rollFeel ? ROLLS[rollShape(l.id)] : 'Played like a machine', `<div class="sl"><span>Over a roll, the hits</span></div>${chips('trail', [1, 2, 3].map(n => [n, ROLLS[n]]), rollShape(l.id))}${rollShape(l.id) === 3 ? '' : `<div class="sls">${slide('How much', k + 'fade', 0, 1, .02)}</div>`}<p>${!S.rollFeel ? 'Natural rolls is off, so every hit in a roll is the same. Turn it up under Pads, Set up.' : ROLLSAY[rollShape(l.id)]}</p><button data-a="rollhear">Hear a roll</button>`)}
   ${more('fx', 'Effects', [...t.ins.filter(x => x.on).map(x => FXR.KINDS[x.t].name), t.bus ? 'Bus ' + t.bus.toUpperCase() : ''].filter(Boolean).join(', '), `${insHTML(k + 'ins')}<div class="sl"><span>Send it through</span></div>${chips('bus', [['', 'Nothing else'], ['a', 'Bus A'], ['b', 'Bus B']], t.bus)}<p>A bus is for effects several voices share. Set those under Mix, then Buses.</p>`)}
   ${more('tune', 'Play a tune on it', hp ? semi(hp) : '', `<div class="r"><h3 class="x">Pitch of the next hits you place</h3><button data-a="p-" aria-label="Lower">−</button><span class="num" style="min-width:52px;text-align:center">${semi(hp)}</span><button data-a="p+" aria-label="Higher">+</button></div><p>The number shows on the square.</p>`)}
   ${more('fill', 'Fill its row', '', `${chips('scope', [['bar', 'Just bar ' + (b + 1)], ['sec', 'All of section ' + lab(patAt(b))]], ui.scope)}<div class="chips"><button data-f="16">Every 1/4</button><button data-f="8">Every 1/8</button><button data-f="4">Every 1/16</button><button data-f="2">Every 1/32</button><button data-f="1">Every 1/64</button><button data-f="off">Off-beats</button></div><div class="chips">${[[16, '1/4'], [8, '1/8'], [4, '1/16'], [2, '1/32']].filter(([z]) => z === 16 ? steps() * 3 % 32 === 0 && beat() === 16 : fits(z)).map(([z, n]) => `<button data-f="t${z}">${n} triplets</button>`).join('')}</div><div class="chips"><button data-a="left">Shift left</button><button data-a="right">Shift right</button><button data-a="clear">Clear</button></div>`)}
@@ -1226,7 +1303,10 @@ function drawVoice() {
   <div class="r"><button class="x" data-a="reset">Reset sound</button>${ui.was && ui.was.id === l.id && JSON.stringify(t) !== ui.was.j ? '<button class="x" data-a="putback">Put it back</button>' : ''}</div>
   <div class="r"><button class="x" data-m="dup">Duplicate</button><button class="x" data-m="del">Delete</button></div>`;
 }
-const hearRoll = id => taste(id, 6, 13);                     // a beat and a half of 1/32s
+function hearRoll(id) {
+  const ticks = padRollRate(S.tracks[id]) || 6;
+  taste(id, ticks, 1 + Math.ceil(72 / ticks));
+}
 function taste(id, z, n) {                                     // hear it as it will sound under a finger
   ready(); unlock().then(ok => { if (!ok) return; if (!z) { hit(G, id, ctx.currentTime, 2, 0); return; } const gap = z / 48 * quarter(), t0 = ctx.currentTime + .04; delete HELD[id]; for (let i = 0; i < n; i++) { const [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: i ? 0 : 2, exact: true, k: i, len: n }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); } });
 }
@@ -1991,7 +2071,7 @@ async function drawFile() {
   ${homeCard()}
   <div class="card"><h3>Save as one file</h3><p>${hasSong() ? 'The beat, the mix and ' + esc(audio.name) + ' together in one .zip.' : 'The beat and the mix in one .zip.'} Keep it as a backup, or send it to a friend to open in theirs.${hasSong() ? ' They’ll get the recording too.' : ''}</p><div class="r"><button class="x go" data-a="one">Save as one file</button><button class="x" data-a="open">Open a file</button></div></div>
   <div class="card"><h3>Back up everything</h3><p>Every saved beat, section and sound you’ve made, with their recordings, in one .zip. Deleting the app deletes its beats, so keep a copy somewhere else. To put it back, use Open a file.</p><button data-a="all">Back up everything</button></div>
-  <div class="card"><h3>Finished track</h3><p>${hasSong() ? 'Mix ' + esc(audio.name) + ' and its drums into one new MP3 you can send or post.' : 'Turn the beat into an MP3 you can send or post.'}</p><button class="go" data-a="fin">Make the finished track</button></div><div class="card"><h3>Share the drum machine</h3><p>Send the link to anyone. They get their own copy to play with, and they can’t see your beats.</p><button data-a="app">Send the link</button></div><h3>Saved on this device</h3><ul class="lib" id="lib"><li><div>Loading…</div></li></ul>`;
+  <div class="card"><h3>Finished track</h3><p>${hasSong() ? 'Mix ' + esc(audio.name) + ' and its drums into a WAV or MP3.' : 'Turn the beat into a WAV or MP3.'}</p><button class="go" data-a="fin">Make the finished track</button></div><div class="card"><h3>Share the drum machine</h3><p>Send the link to anyone. They get their own copy to play with, and they can’t see your beats.</p><button data-a="app">Send the link</button></div><h3>Saved on this device</h3><ul class="lib" id="lib"><li><div>Loading…</div></li></ul>`;
   $('file').innerHTML = r; const loc = await store.all('beats'), m = new Map(loc.map(x => [x.id, x]));
   let sh = []; if (cloud && C.can) try { const q = await late(cloud.collection('songs').get(), 8000); sh = q.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => b.at - a.at); } catch (e) {}
   if (cloud && C.lib) try { const q = await late(cloud.collection(C.lib).get(), 8000); for (const d of q.docs) { const x = d.data(), y = m.get(d.id); if (x && (x.j || x.z) && (!y || x.at > y.at)) try { m.set(d.id, { id: d.id, name: String(x.name), at: +x.at || 0, j: await unpack(x) }); } catch (e) {} } } catch (e) {}
@@ -2020,6 +2100,24 @@ $('file').addEventListener('click', async e => {
   if (a === 'share') { b.disabled = true; b.textContent = 'Sharing…'; await startShare(); drawFile(); } if (a === 'mine') { await save(true); drawFile(); toast('This copy is yours alone'); }
   if (b.dataset.so) { if (dirty && !C.id && !b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'Discard changes?'; return; } $('d-file').close(); joinSong(b.dataset.so); }
   if (b.dataset.sd) { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'For everyone?'; return; } const id = b.dataset.sd; b.disabled = true; try { const q = await late(cloud.collection('songs/' + id + '/secs').get(), 8000), cl = await late(cloud.collection('songs/' + id + '/clips').get(), 15000); await late(cloud.doc('songs/' + id).delete(), 8000); for (const d of q.docs) await cloud.doc('songs/' + id + '/secs/' + d.id).delete(); for (const d of cl.docs) await cloud.doc('songs/' + id + '/clips/' + d.id).delete(); } catch (err) { toast('That didn’t go through. Try again.'); } drawFile(); }
+});
+$('song-audio-file').addEventListener('change', e => {
+  const file = e.target.files[0];
+  e.target.value = '';
+  takeFile(file, false);
+});
+const songPane = $('p-song');
+songPane.addEventListener('dragover', e => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  e.dataTransfer.dropEffect = e.target.closest('#song-audio-tools') ? 'copy' : 'none';
+});
+songPane.addEventListener('drop', e => {
+  if (!e.dataTransfer.types.includes('Files')) return;
+  e.preventDefault();
+  if (!e.target.closest('#song-audio-tools')) return;
+  if (e.dataTransfer.files.length !== 1) { toast('Choose one backing track at a time.'); return; }
+  takeFile(e.dataTransfer.files[0], false);
 });
 $('fi').addEventListener('change', e => { const f = e.target.files[0]; e.target.value = ''; if ($('d-file').open && f && !/\.zip$/i.test(f.name)) $('d-file').close(); takeFile(f); });
 
@@ -2103,13 +2201,13 @@ function drawPinWave() {
 function pinPeaks(start, span, width) {
   const cached = pinEdit.wave;
   if (cached && cached.audio === audio && cached.start === start && cached.span === span && cached.width === width) return cached.heights;
-  const close = span <= 2, samples = close ? audio.buf.getChannelData(0) : audio.pk, rate = close ? audio.buf.sampleRate : 100;
+  const close = span <= 2, channels = close ? waveformChannels(audio.buf) : [audio.pk], rate = close ? audio.buf.sampleRate : 100;
   const heights = new Float32Array(width);
   let maximum = .001;
   for (let x = 0; x < width; x++) {
     const pos = start + span * x / width, first = Math.floor(pos * rate);
-    const end = Math.min(samples.length, Math.max(first + 1, Math.ceil((pos + span / width) * rate)));
-    for (let i = first; i < end; i++) heights[x] = Math.max(heights[x], Math.abs(samples[i]));
+    const end = Math.min(channels[0].length, Math.max(first + 1, Math.ceil((pos + span / width) * rate)));
+    heights[x] = waveformPeaks(channels, Math.max(0, first), end);
     maximum = Math.max(maximum, heights[x]);
   }
   for (let x = 0; x < width; x++) heights[x] /= maximum;
@@ -2487,7 +2585,7 @@ function barAfter(bar, pass) {                                // the bar that pl
   const L = loopBars(), reps = L ? S.rep.beat : S.rep.song; if (bar + 1 < (L ? L[1] : nbars())) return bar + 1;
   return (reps && pass >= reps) || (!L && hasSong()) ? -1 : L ? L[0] : 0;
 }
-function recordPad(id, level, pitch, time, batch) {
+function recordPad(id, level, pitch, time, rollTicks = 0) {
   if (!ui.rec || !E.on || E.tap) return;
   // The next loop can already be scheduled while the listener is hearing the
   // previous one. Use the segment that was audible at the pointer timestamp.
@@ -2495,7 +2593,7 @@ function recordPad(id, level, pitch, time, batch) {
   for (let i = E.segments.length - 1; i >= 0; i--) {
     if (E.segments[i].clock <= time) { seg = E.segments[i]; break; }
   }
-  const N = steps(), grid = Z3(); let bar, raw;
+  const N = steps(), grid = rollTicks || Z3(); let bar, raw;
   if (E.dn && time < E.dn) {                                  // a first hit a touch ahead of the count still belongs on beat 1
     if (E.dn - time > Math.max(.15, grid * 60 / (S.bpm * E.r) / beat() / 6)) return;
     bar = E.db; raw = 0; seg = seg || E.segments[0];
@@ -2511,9 +2609,9 @@ function recordPad(id, level, pitch, time, batch) {
     else { raw = (raw - N) * (barF(bar + 1) - barF(bar)) / (barF(next + 1) - barF(next)); bar = next; q = 0; }
   }
   const pi = patAt(bar); if (pi < 0) return;
-  const [tap, key] = cellAdd(S.pats[pi], id, pageAt(bar), q, raw, level, pitch); if (batch) tap[4] = 2;
+  const [tap, key] = cellAdd(S.pats[pi], id, pageAt(bar), q, raw, level, pitch); if (rollTicks) tap[4] = 2;
   justPlayed.set(tap, seg.pass); const took = S.pats[pi].id + '|' + id + '|' + key; ui.took.set(took, (ui.took.get(took) || 0) + 1);
-  if (batch) return; commit(padTakeLast === last);
+  if (rollTicks) return; commit(padTakeLast === last);
   padTakeLast = last;
 }
 const zone = (e, b) => { const q = b.getBoundingClientRect(), d = Math.hypot((e.clientX - q.left) / q.width - .5, (e.clientY - q.top) / q.height - .5) * 2; return d < .42 ? 3 : d > .98 ? 1 : 2; };
@@ -2527,7 +2625,7 @@ const rolls = new Map;
 const fingers = new Set, tails = new Set;                     // pads being touched, and quick taps still playing out their last few hits
 function rollOn(pid, id, lv, p, z, from) {                    // held for long enough, a pad rolls until you let go. What's recorded is the plain roll, so Natural rolls can still be changed afterwards
   const gap = () => z / 48 * quarter(), o = { t: 0, n: 0, id, min: 0 }; rolls.set(pid, o); const next = t => { const g = E.on && !counting() && gridAfter(t, z); [o.at, o.q] = g || [o.n ? o.at + gap() : t, o.n * z]; };
-  const step1 = () => { for (let k = 0; k < 8 && o.at + lean1() < ctx.currentTime + .08; k++) { if (o.last && o.n >= o.min) { o.end(); return; } const B3 = beat() * 3, at = o.q % B3, [late, push] = stroke(HELD, id, o.at, { gap: gap(), beat: at === 0 ? 2 : at * 2 === B3 ? 1 : 0, exact: true, k: o.n, loud: loud1(lv) }), t = o.at + lean1() + late; hit(G, id, t, lv, p, 0, push); lit(id, p); o.n++; if (FT.on) { if (!o.ms) { o.ms = performance.now(); o.ct = ctx.currentTime; } freeHit(id, lv, p, o.ms + (o.at - o.ct) * 1000, 1); } else if (E.on) recordPad(id, lv, p, o.at + .0005, true); next(o.at + .002); } };
+  const step1 = () => { for (let k = 0; k < 8 && o.at + lean1() < ctx.currentTime + .08; k++) { if (o.last && o.n >= o.min) { o.end(); return; } const B3 = beat() * 3, at = o.q % B3, [late, push] = stroke(HELD, id, o.at, { gap: gap(), beat: at === 0 ? 2 : at * 2 === B3 ? 1 : 0, exact: true, k: o.n, loud: loud1(lv) }), t = o.at + lean1() + late; hit(G, id, t, lv, p, 0, push); lit(id, p); o.n++; if (FT.on) { if (!o.ms) { o.ms = performance.now(); o.ct = ctx.currentTime; } freeHit(id, lv, p, o.ms + (o.at - o.ct) * 1000, 1); } else if (E.on) recordPad(id, lv, p, o.at + .0005, z); next(o.at + .002); } };
   const lean1 = () => from ? Math.sign(o.off) * Math.max(0, Math.abs(o.off) - gap() * .1 * o.n) : 0;   // a touch is never quite on the beat, so a roll that starts with one slides onto it over the first few strokes
   o.end = () => { clearTimeout(o.t); clearInterval(o.t); tails.delete(o); if (o.n && ui.rec) { commit(padTakeLast === last); padTakeLast = last; } };
   if (!from) { o.t = setTimeout(() => { next(ctx.currentTime + .035); o.t = setInterval(step1, 20); step1(); }, mine.wait); return; }
@@ -2547,10 +2645,10 @@ $('pad').addEventListener('pointerdown', async e => {
   if (b.dataset.id === undefined && b.dataset.n === undefined) return;
   struck = performance.now(); e.preventDefault();
   const note = b.dataset.n !== undefined, id = note ? noteLane().id : b.dataset.id, p = note ? +b.dataset.n : ui.pitch[id] || 0, lv = !note && S.zones && brushOf(id) === 2 ? zone(e, b) : brushOf(id), ago = clamp(performance.now() - e.timeStamp, 0, 250), t = heard() - ago / 1000, ms = performance.now() - ago;
-  const T = S.tracks[id], z = T.tap || (T.hold < 0 ? S.roll : T.hold); fingers.add(e.pointerId); if (z && !T.tap && lv < 4) rollOn(e.pointerId, id, lv, p, z);
+  const T = S.tracks[id], z = padRollRate(T); fingers.add(e.pointerId); if (z && !T.tap && lv < 4) rollOn(e.pointerId, id, lv, p, z);
   ready(); if (ctx.state !== 'running') await unlock();
   const now = ctx.currentTime, on = T.tap && E.on && !counting() && gridAfter(t - z / 96 * quarter(), z); ui.nid = id; hit(G, id, now, lv, p, 0, T.tap && lv < 4 ? opening(id, lv) : 1); lit(id, p);
-  if (FT.on) freeHit(id, lv, p, ms); else if (on) recordPad(id, lv, p, on[0] + .0005, true); else recordPad(id, lv, p, t);
+  if (FT.on) freeHit(id, lv, p, ms); else if (on) recordPad(id, lv, p, on[0] + .0005, z); else recordPad(id, lv, p, t);
   if (T.tap) rollOn(e.pointerId, id, lv > 3 ? 2 : lv, p, z, { now, on, ms, n: T.tapn || BURST[z] }); if (S.tracks[id].mute && !catching()) toast(`${lane(id).name} is muted. Unmute it in its options.`, 2200);
 });
 $('pad').addEventListener('contextmenu', e => { if (e.target.closest('[data-id],[data-n]')) e.preventDefault(); });
@@ -2618,7 +2716,9 @@ function fullPads(on) {
 // Add pad and Move pads sit in a slim row under the bar, or in the bar itself when the phone is sideways.
 const LOW = matchMedia('(max-height:480px) and (min-width:560px)'); LOW.addEventListener('change', () => drawPads());
 function drawTop(notes, n) {
-  const low = LOW.matches, mv = ui.move, busy = FT.on || R.on || R.wait; if (low !== ($('addp').parentNode === $('pbar'))) { if (low) $('pmore').before($('addp'), $('movep')); else $('ptop').append($('addp'), $('movep')); }
+  const low = LOW.matches, mv = ui.move, busy = FT.on || R.on || R.wait; if (low !== ($('addp').parentNode === $('pbar'))) { if (low) $('pmore').before($('addp'), $('movep'), $('quickroll')); else $('ptop').append($('addp'), $('movep'), $('quickroll')); }
+  $('quickroll').hidden = notes || mv || ui.setup;
+  $('quickroll').value = String(S.roll);
   $('ptop').hidden = low || notes; $('addp').hidden = mv || notes; $('addp').disabled = busy; $('movet').hidden = !mv; $('movep').hidden = notes || n < 2 && !mv; $('movep').disabled = busy || !!ui.rec; $('movep').textContent = mv ? 'Done' : 'Move pads'; $('movep').classList.toggle('go', mv);
 }
 $('addp').onclick = () => { const j = S.pads.indexOf(''); openPick('pads', j < 0 ? S.pads.length : j); };
@@ -2773,14 +2873,26 @@ $('shake').addEventListener('input', e => { if (e.target.id !== 'shs') return; S
 $('padcfg').addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; if (b.dataset.z) { S.zones = S.zones ? 0 : 1; toast(S.zones ? 'Tap the middle for loud, the edge for soft.' : 'Every tap is the same strength.'); } else if (+b.dataset.v) S.padCols = +b.dataset.v; else return; commit(); drawPads(); });
 const waitText = () => (mine.wait / 1000).toFixed(2) + ' s';
 function tryRoll() {                                          // a short roll on the last pad you played, to hear what the dial does
-  if (E.on || FT.on || ctx.state !== 'running') return; const id = lane(ui.nid) ? ui.nid : (rack()[0] || {}).id; if (!id) return; ready(); const z = S.roll && S.roll < 12 ? S.roll : 8, gap = z / 48 * quarter(), t0 = ctx.currentTime + .05; delete HELD[id]; const many = 48 / z * 2 + 1; for (let i = 0; i < many; i++) { const at = i * z % 48, [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: at === 0 ? 2 : at === 24 ? 1 : 0, exact: true, k: i, len: many }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); }
+  if (E.on || FT.on || ctx.state !== 'running') return; const id = lane(ui.nid) ? ui.nid : (rack()[0] || {}).id; if (!id) return; ready(); const z = padRollRate(S.tracks[id]) || 8, gap = z / 48 * quarter(), t0 = ctx.currentTime + .05; delete HELD[id]; const many = 48 / z * 2 + 1; for (let i = 0; i < many; i++) { const at = i * z % 48, [late, push] = stroke(HELD, id, t0 + i * gap, { gap, beat: at === 0 ? 2 : at === 24 ? 1 : 0, exact: true, k: i, len: many }); hit(G, id, t0 + i * gap + late, 2, 0, 0, push); }
 }
 $('padcfg').addEventListener('input', e => { if (e.target.id !== 'rollwait') return; mine.wait = +e.target.value; e.target.parentNode.querySelector('output').textContent = waitText(); try { localStorage.setItem('drums-wait', mine.wait); } catch (x) {} });
-$('padcfg').addEventListener('change', e => { if (e.target.dataset.p === 'rollFeel') tryRoll(); if (e.target.id === 'rollsel') { S.roll = +e.target.value; commit(); drawPads(); } });
+function setRollRate(select) {
+  S.roll = Number(select.value);
+  commit();
+  drawPads();
+}
+$('quickroll').innerHTML = rollOptions('Roll ');
+$('quickroll').onchange = e => setRollRate(e.target);
+$('padcfg').addEventListener('change', e => {
+  if (e.target.dataset.p === 'rollFeel') tryRoll();
+  if (e.target.id === 'rollsel') setRollRate(e.target);
+});
 
 $('song').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset, s = S.song;
-  if (b.id === 'load1' || b.id === 'load1x') { $('fi').click(); return; } if (b.id === 'take1') { $('recb').click(); return; } if (b.id === 'sdrop') { S.song = null; commit(); drawAll(); return; }
+  if (b.id === 'import-song-audio') { $('song-audio-file').click(); return; }
+  if (b.id === 'export-song-wav') { openFin('all', 'wav'); return; }
+  if (b.id === 'take1') { $('recb').click(); return; } if (b.id === 'sdrop') { S.song = null; commit(); drawAll(); return; }
   if (b.id === 'sampleGuitar') {
     b.disabled = true;
     const beat = S;
